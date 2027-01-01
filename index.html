@@ -355,7 +355,10 @@
       <!-- TAB 4: BIDANG USAHA & TIM PIN -->
       <section id="tab-team" class="tab-panel hidden grid md:grid-cols-2 gap-5">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-          <h2 class="text-sm font-semibold">Tambah Bidang Usaha</h2>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Kelola Bidang Usaha</h2>
+            <span class="text-[11px] text-slate-400">Hapus khusus Owner</span>
+          </div>
           <form id="bizForm" class="space-y-3">
             <input id="bizName" type="text" required placeholder="Nama Bidang Usaha (mis. Rumah Tani Indonesia)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
             <button type="submit" class="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 text-sm">
@@ -505,6 +508,7 @@
 
     const fmtRp = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
     const slugify = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "usaha";
+    const isOwner = () => state.session?.role === "owner";
 
     async function hashPin(salt, pin) {
       const raw = new TextEncoder().encode(`${salt}${String(pin).trim()}`);
@@ -648,7 +652,7 @@
     function getAllowedBusinesses() {
       if (!state.session) return [];
       const allowed = state.session.allowedBusinesses || ["all"];
-      if (state.session.role === "owner" || allowed.includes("all")) return state.businesses;
+      if (isOwner() || allowed.includes("all")) return state.businesses;
       return state.businesses.filter(b => allowed.includes(b.id));
     }
 
@@ -659,12 +663,14 @@
       const stockBiz = document.getElementById("stockBusiness");
       const checks = document.getElementById("teamBizChecks");
 
-      const canAll = state.session?.role === "owner" || (state.session?.allowedBusinesses || []).includes("all");
+      const canAll = isOwner() || (state.session?.allowedBusinesses || []).includes("all");
       switcher.innerHTML = (canAll ? '<option value="all">Semua Bidang Usaha (Gabungan)</option>' : "") +
         allowedBiz.map(b => `<option value="${b.id}">${b.name}</option>`).join("");
 
       if (!canAll && allowedBiz.length && state.selectedBiz === "all") {
         state.selectedBiz = allowedBiz[0].id;
+      } else if (state.selectedBiz !== "all" && !allowedBiz.some(b => b.id === state.selectedBiz)) {
+        state.selectedBiz = canAll ? "all" : (allowedBiz[0]?.id || "all");
       }
       switcher.value = state.selectedBiz;
 
@@ -679,9 +685,18 @@
         </label>`
       ).join("");
 
-      document.getElementById("bizList").innerHTML = state.businesses.map(b =>
-        `<li class="py-2 flex justify-between"><span>${b.name}</span><span class="text-xs text-slate-400">${b.id}</span></li>`
-      ).join("") || '<li class="py-2 text-slate-400">Belum ada bidang usaha.</li>';
+      const owner = isOwner();
+      document.getElementById("bizList").innerHTML = state.businesses.map(b => `
+        <li class="py-2 flex items-center justify-between gap-2">
+          <div>
+            <span class="font-medium">${b.name}</span>
+            <span class="block text-xs text-slate-400">${b.id}</span>
+          </div>
+          ${owner
+            ? `<button type="button" data-del-biz="${b.id}" data-biz-name="${b.name}" class="del-biz-btn px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs">Hapus</button>`
+            : `<span class="text-[11px] text-slate-500">Owner only</span>`}
+        </li>
+      `).join("") || '<li class="py-2 text-slate-400">Belum ada bidang usaha.</li>';
     }
 
     function renderTeamList() {
@@ -899,11 +914,13 @@
 
     onSnapshot(collection(db, "businesses"), (snap) => {
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (list.length) {
-        state.businesses = list;
-        localStorage.setItem(LS.biz, JSON.stringify(list));
+      state.businesses = list;
+      localStorage.setItem(LS.biz, JSON.stringify(list));
+      if (state.session) {
+        const prevBiz = state.selectedBiz;
+        renderBusinessSelectors();
+        if (prevBiz !== state.selectedBiz) attachListeners();
       }
-      if (state.session) renderBusinessSelectors();
     });
 
     document.getElementById("bootstrapBtn").addEventListener("click", async () => {
@@ -1151,6 +1168,34 @@
       const id = slugify(name) + "-" + Date.now().toString().slice(-3);
       await setDoc(doc(db, "businesses", id), { id, name, createdAt: serverTimestamp() });
       e.target.reset();
+    });
+
+    // Hapus bidang usaha (khusus Owner) + bersihkan referensi allowedBusinesses di team_pins
+    document.getElementById("bizList").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".del-biz-btn");
+      if (!btn) return;
+      if (!isOwner()) return alert("Hanya Owner yang dapat menghapus bidang usaha.");
+      const bizId = btn.dataset.delBiz;
+      const bizName = btn.dataset.bizName || bizId;
+      if (!confirm(`Hapus bidang usaha "${bizName}"? Transaksi & stok lama di Firestore tidak otomatis terhapus.`)) return;
+
+      await deleteDoc(doc(db, "businesses", bizId));
+      for (const m of state.team) {
+        const allowed = m.allowedBusinesses || ["all"];
+        if (allowed.includes(bizId)) {
+          const nextAllowed = allowed.filter(x => x !== bizId);
+          await updateDoc(doc(db, "team_pins", m.id), {
+            allowedBusinesses: nextAllowed.length ? nextAllowed : ["all"],
+          });
+        }
+      }
+      localStorage.removeItem(LS.cache(bizId));
+      localStorage.removeItem(LS.pending(bizId));
+      if (state.selectedBiz === bizId) {
+        state.selectedBiz = "all";
+        attachListeners();
+      }
+      alert(`Bidang usaha "${bizName}" dihapus.`);
     });
 
     document.getElementById("teamForm").addEventListener("submit", async (e) => {
