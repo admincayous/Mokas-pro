@@ -6,13 +6,17 @@
   <title>Mo.kas Pro — Keuangan & Stok Multi-Usaha</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
   <style>
     @media print {
       .no-print { display: none !important; }
       body { background: #fff !important; }
     }
   </style>
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
 <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
 <link rel="manifest" href="./manifest.json" />
 <meta name="theme-color" content="#0f172a" />
@@ -138,7 +142,6 @@
           </div>
         </div>
 
-        <!-- KPI STOK GUDANG (HARGA MODAL) VS PIUTANG DI LUAR (HARGA JUAL) -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-1">
             <div class="flex items-center justify-between">
@@ -159,7 +162,6 @@
           </div>
         </div>
 
-        <!-- REKAP STOK GUDANG (MODAL) & PIUTANG (JUAL) PER BIDANG USAHA -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
           <div>
             <h2 class="text-sm font-semibold">Rekap Stok Gudang (Modal) &amp; Piutang (Jual) per Bidang Usaha</h2>
@@ -377,7 +379,10 @@
         </div>
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-          <h2 class="text-sm font-semibold">Kelola Tim (Nama &amp; PIN SHA-256)</h2>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Kelola Tim (Nama &amp; PIN SHA-256)</h2>
+            <span class="text-[11px] text-slate-400">Hapus: Owner &amp; Admin</span>
+          </div>
           <form id="teamForm" class="space-y-3">
             <div class="grid grid-cols-2 gap-2">
               <input id="teamName" type="text" required placeholder="Nama (mis. Yoga)" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
@@ -531,7 +536,7 @@
     const fmtRp = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
     const slugify = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "usaha";
     const isOwner = () => state.session?.role === "owner";
-    const canManageStockOrReset = () => ["owner", "admin"].includes(state.session?.role);
+    const canManageTeamOrStock = () => ["owner", "admin"].includes(state.session?.role);
 
     const getCostPrice = (item) => Number(item.costPrice ?? item.unitPrice ?? 0);
     const getSellPrice = (item) => Number(item.sellPrice ?? item.unitPrice ?? 0);
@@ -726,19 +731,30 @@
 
       const resetBtn = document.getElementById("resetDataBtn");
       if (resetBtn) {
-        resetBtn.disabled = !canManageStockOrReset();
-        resetBtn.classList.toggle("opacity-40", !canManageStockOrReset());
-        resetBtn.classList.toggle("cursor-not-allowed", !canManageStockOrReset());
+        resetBtn.disabled = !canManageTeamOrStock();
+        resetBtn.classList.toggle("opacity-40", !canManageTeamOrStock());
+        resetBtn.classList.toggle("cursor-not-allowed", !canManageTeamOrStock());
       }
     }
 
     function renderTeamList() {
-      document.getElementById("teamList").innerHTML = state.team.map(m =>
-        `<li class="py-2 flex justify-between items-center">
-          <div><span class="font-medium">${m.name}</span> <span class="text-xs text-slate-400">(${m.role})</span></div>
-          <span class="text-xs text-emerald-300">${(m.allowedBusinesses || ["all"]).join(", ")}</span>
-        </li>`
-      ).join("") || '<li class="py-2 text-slate-400">Belum ada tim.</li>';
+      const canDelete = canManageTeamOrStock();
+      const activeId = state.session?.id;
+      document.getElementById("teamList").innerHTML = state.team.map(m => {
+        const isSelf = m.id === activeId;
+        return `
+          <li class="py-2 flex items-center justify-between gap-2">
+            <div>
+              <span class="font-medium">${m.name}</span>
+              <span class="text-xs text-slate-400">(${m.role})</span>
+              <span class="block text-xs text-emerald-300">${(m.allowedBusinesses || ["all"]).join(", ")}</span>
+            </div>
+            ${canDelete && !isSelf
+              ? `<button type="button" data-del-team="${m.id}" data-team-name="${m.name}" data-team-role="${m.role}" class="del-team-btn px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs">Hapus</button>`
+              : `<span class="text-[11px] text-slate-500">${isSelf ? "Akun aktif" : "Owner/Admin only"}</span>`}
+          </li>
+        `;
+      }).join("") || '<li class="py-2 text-slate-400">Belum ada tim.</li>';
     }
 
     function renderDashboard() {
@@ -837,7 +853,7 @@
         </tr>
       `).join("") || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Belum ada transaksi pada rentang ini.</td></tr>';
 
-      const allowDelStock = canManageStockOrReset();
+      const allowDelStock = canManageTeamOrStock();
       document.getElementById("stockTableBody").innerHTML = state.stock.map(i => {
         const wq = Number(i.warehouseQty || 0);
         const rq = Number(i.receivableQty || 0);
@@ -942,10 +958,8 @@
 
     onSnapshot(collection(db, "team_pins"), (snap) => {
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (list.length) {
-        state.team = list;
-        localStorage.setItem(LS.team, JSON.stringify(list));
-      }
+      state.team = list;
+      localStorage.setItem(LS.team, JSON.stringify(list));
       renderLoginSelect();
       renderTeamList();
       document.getElementById("loginStatus").textContent = "Terhubung ke Firestore (Realtime aktif).";
@@ -1171,7 +1185,7 @@
         document.getElementById("settleModal").classList.remove("hidden");
       }
       if (delStockId) {
-        if (!canManageStockOrReset()) return alert("Hanya Owner atau Admin yang dapat menghapus stok.");
+        if (!canManageTeamOrStock()) return alert("Hanya Owner atau Admin yang dapat menghapus stok.");
         const stockName = btn.dataset.stockName || delStockId;
         if (!confirm(`Hapus item stok "${stockName}"?`)) return;
         await deleteDoc(doc(db, "stock_items", delStockId));
@@ -1179,7 +1193,7 @@
     });
 
     document.getElementById("resetDataBtn").addEventListener("click", async () => {
-      if (!canManageStockOrReset()) return alert("Hanya Owner atau Admin yang dapat mereset data.");
+      if (!canManageTeamOrStock()) return alert("Hanya Owner atau Admin yang dapat mereset data.");
       const scopeLabel = state.selectedBiz === "all" ? "SEMUA BIDANG USAHA" : `bidang usaha ${state.selectedBiz}`;
       if (!confirm(`Reset dari nol semua stok & transaksi pada ${scopeLabel}?`)) return;
       const typed = prompt('Ketik RESET untuk mengonfirmasi penghapusan permanen:');
@@ -1289,6 +1303,30 @@
       alert("PIN tersimpan & tersinkron ke Firestore.");
     });
 
+    document.getElementById("teamList").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".del-team-btn");
+      if (!btn) return;
+      if (!canManageTeamOrStock()) return alert("Hanya Owner atau Admin yang dapat menghapus anggota tim.");
+
+      const teamId = btn.dataset.delTeam;
+      const teamName = btn.dataset.teamName || teamId;
+      const teamRole = btn.dataset.teamRole || "";
+
+      if (teamId === state.session?.id) return alert("Akun yang sedang aktif login tidak bisa dihapus.");
+      if (teamRole === "owner") {
+        const ownerCount = state.team.filter(m => m.role === "owner").length;
+        if (ownerCount <= 1) return alert("Tidak bisa menghapus akun Owner terakhir.");
+      }
+
+      if (!confirm(`Hapus anggota tim "${teamName}" (${teamRole})?`)) return;
+      await deleteDoc(doc(db, "team_pins", teamId));
+      state.team = state.team.filter(m => m.id !== teamId);
+      localStorage.setItem(LS.team, JSON.stringify(state.team));
+      renderLoginSelect();
+      renderTeamList();
+      alert(`Anggota tim "${teamName}" dihapus.`);
+    });
+
     document.getElementById("exportJsonBtn").addEventListener("click", () => {
       const payload = {
         app: "Mo.kas Pro",
@@ -1315,11 +1353,12 @@
     });
 
     if (state.session) enterApp();
+
     if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
-}
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>
