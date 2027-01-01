@@ -348,7 +348,7 @@
                 <th class="p-3 text-right">Piutang (Jual)</th>
                 <th class="p-3 text-right">Modal / Jual</th>
                 <th class="p-3">Catatan</th>
-                <th class="p-3 text-center">Pindah / Lunasi</th>
+                <th class="p-3 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody id="stockTableBody" class="divide-y divide-slate-800"></tbody>
@@ -396,7 +396,7 @@
         </div>
       </section>
 
-      <!-- TAB 5: BACKUP JSON / CSV -->
+      <!-- TAB 5: BACKUP JSON / CSV & RESET -->
       <section id="tab-backup" class="tab-panel hidden space-y-4">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
           <h2 class="text-base font-semibold">Export / Import JSON &amp; CSV</h2>
@@ -415,6 +415,20 @@
           <p class="text-xs text-slate-400">
             CSV otomatis mengikuti filter tanggal (harian/mingguan/custom), kategori, bukti foto, dan bidang usaha aktif. Untuk arsip beserta foto Base64, gunakan Export JSON.
           </p>
+        </div>
+
+        <div class="bg-slate-900 border border-rose-500/30 rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-rose-300">Reset Data dari Nol (Owner / Admin)</h2>
+              <p class="text-xs text-slate-400">
+                Menghapus semua item stok &amp; transaksi pada cakupan aktif (atau seluruh usaha bila mode Gabungan). Akun PIN tim tetap aman.
+              </p>
+            </div>
+            <button type="button" id="resetDataBtn" class="rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold px-4 py-2 text-sm shrink-0">
+              Reset Stok &amp; Transaksi
+            </button>
+          </div>
         </div>
       </section>
     </main>
@@ -513,6 +527,7 @@
     const fmtRp = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
     const slugify = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "usaha";
     const isOwner = () => state.session?.role === "owner";
+    const canManageStockOrReset = () => ["owner", "admin"].includes(state.session?.role);
 
     const getCostPrice = (item) => Number(item.costPrice ?? item.unitPrice ?? 0);
     const getSellPrice = (item) => Number(item.sellPrice ?? item.unitPrice ?? 0);
@@ -704,6 +719,13 @@
             : `<span class="text-[11px] text-slate-500">Owner only</span>`}
         </li>
       `).join("") || '<li class="py-2 text-slate-400">Belum ada bidang usaha.</li>';
+
+      const resetBtn = document.getElementById("resetDataBtn");
+      if (resetBtn) {
+        resetBtn.disabled = !canManageStockOrReset();
+        resetBtn.classList.toggle("opacity-40", !canManageStockOrReset());
+        resetBtn.classList.toggle("cursor-not-allowed", !canManageStockOrReset());
+      }
     }
 
     function renderTeamList() {
@@ -811,6 +833,7 @@
         </tr>
       `).join("") || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Belum ada transaksi pada rentang ini.</td></tr>';
 
+      const allowDelStock = canManageStockOrReset();
       document.getElementById("stockTableBody").innerHTML = state.stock.map(i => {
         const wq = Number(i.warehouseQty || 0);
         const rq = Number(i.receivableQty || 0);
@@ -829,7 +852,10 @@
             <td class="p-3 text-slate-400">${i.receivableNote || "-"}</td>
             <td class="p-3 text-center space-x-1 whitespace-nowrap">
               <button data-move="${i.id}" class="move-stock-btn px-2 py-1 rounded bg-amber-500/20 text-amber-300 text-xs">+Piutang</button>
-              <button data-settle="${i.id}" class="settle-stock-btn px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs">Lunas + Bukti</button>
+              <button data-settle="${i.id}" class="settle-stock-btn px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs">Lunas</button>
+              ${allowDelStock
+                ? `<button data-del-stock="${i.id}" data-stock-name="${i.name}" class="del-stock-btn px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-xs">Hapus</button>`
+                : ""}
             </td>
           </tr>
         `;
@@ -1110,8 +1136,12 @@
     });
 
     document.getElementById("stockTableBody").addEventListener("click", async (e) => {
-      const moveId = e.target.dataset.move;
-      const settleId = e.target.dataset.settle;
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const moveId = btn.dataset.move;
+      const settleId = btn.dataset.settle;
+      const delStockId = btn.dataset.delStock;
+
       if (moveId) {
         const item = state.stock.find(i => i.id === moveId);
         const qty = Number(prompt("Jumlah unit dipindah ke piutang luar:", "1") || 0);
@@ -1136,6 +1166,29 @@
         document.getElementById("settleProofFile").value = "";
         document.getElementById("settleModal").classList.remove("hidden");
       }
+      if (delStockId) {
+        if (!canManageStockOrReset()) return alert("Hanya Owner atau Admin yang dapat menghapus stok.");
+        const stockName = btn.dataset.stockName || delStockId;
+        if (!confirm(`Hapus item stok "${stockName}"?`)) return;
+        await deleteDoc(doc(db, "stock_items", delStockId));
+      }
+    });
+
+    document.getElementById("resetDataBtn").addEventListener("click", async () => {
+      if (!canManageStockOrReset()) return alert("Hanya Owner atau Admin yang dapat mereset data.");
+      const scopeLabel = state.selectedBiz === "all" ? "SEMUA BIDANG USAHA" : `bidang usaha ${state.selectedBiz}`;
+      if (!confirm(`Reset dari nol semua stok & transaksi pada ${scopeLabel}?`)) return;
+      const typed = prompt('Ketik RESET untuk mengonfirmasi penghapusan permanen:');
+      if (typed !== "RESET") return alert("Reset dibatalkan.");
+
+      for (const s of state.stock) await deleteDoc(doc(db, "stock_items", s.id));
+      for (const t of state.transactions) await deleteDoc(doc(db, "transactions", t.id));
+      localStorage.removeItem(LS.cache(state.selectedBiz));
+      localStorage.removeItem(LS.pending(state.selectedBiz));
+      state.stock = [];
+      state.transactions = [];
+      renderDashboard();
+      alert("Data stok & transaksi berhasil direset dari nol.");
     });
 
     document.getElementById("closeSettleBtn").addEventListener("click", () => {
