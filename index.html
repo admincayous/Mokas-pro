@@ -1,135 +1,890 @@
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
-  import {
-    getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
-    query, where, onSnapshot, serverTimestamp
-  } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mo.kas Pro — Keuangan & Stok Multi-Usaha</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
 
-  export const firebaseConfig = {
-    apiKey: "AIzaSyD9o08TZVxr2cqek0qkkzv_ldIIXCllUNk",
-    authDomain: "mokas-pro.firebaseapp.com",
-    projectId: "mokas-pro",
-    storageBucket: "mokas-pro.firebasestorage.app",
-    messagingSenderId: "635063842632",
-    appId: "1:635063842632:web:243f6abde9a59e2c74257d",
-    measurementId: "G-LH65K60YJ5"
-  };
+  <!-- LAYAR LOGIN NAMA + PIN -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 font-bold text-lg">MK</div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Mo.kas Pro</h1>
+          <p class="text-xs text-slate-400">Keuangan, Bukti Foto &amp; Stok Multi-Bidang Usaha</p>
+        </div>
+      </div>
 
-  export const app = initializeApp(firebaseConfig);
-  export const db = getFirestore(app);
+      <div id="loginStatus" class="text-xs px-3 py-2 rounded-lg bg-slate-800 text-slate-300">
+        Menghubungkan ke Firestore...
+      </div>
 
-  // Hash PIN SHA-256 (dengan salt unik per nama)
-  export async function hashPin(salt, pin) {
-    const raw = new TextEncoder().encode(`${salt}${String(pin).trim()}`);
-    const buf = await crypto.subtle.digest("SHA-256", raw);
-    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-  }
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Pilih Nama Tim</label>
+          <select id="loginNameSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-400">
+            <option value="">-- Memuat daftar tim --</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">PIN (4–6 Digit)</label>
+          <input id="loginPinInput" type="password" inputmode="numeric" maxlength="8" required placeholder="Masukkan PIN"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-400" />
+        </div>
+        <button type="submit" class="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 text-sm transition">
+          Masuk ke Mo.kas Pro
+        </button>
+      </form>
 
-  // Kompres foto bukti transfer/kwitansi ke Base64 agar muat di Firestore (Spark gratis)
-  export function compressProofToBase64(file, maxWidth = 640, quality = 0.55) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const scale = Math.min(1, maxWidth / img.width);
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      <div class="pt-3 border-t border-slate-800 space-y-2">
+        <p class="text-xs text-slate-400">Belum ada akun tim? Buat akun Owner pertama (tersimpan ke lokal &amp; Firestore):</p>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="bootstrapName" type="text" placeholder="Nama (mis. Trendy)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs" />
+          <input id="bootstrapPin" type="password" inputmode="numeric" placeholder="PIN (mis. 1234)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs" />
+        </div>
+        <button id="bootstrapBtn" type="button" class="w-full rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium py-2">
+          Buat Akun Owner Pertama
+        </button>
+      </div>
+    </div>
+  </div>
 
-          const dataUrl = canvas.toDataURL("image/jpeg", quality);
-          // Jaga agar ukuran dokumen Firestore tetap jauh di bawah batas 1 MB
-          if (dataUrl.length > 750_000) {
-            resolve(canvas.toDataURL("image/jpeg", 0.35));
-          } else {
-            resolve(dataUrl);
-          }
+  <!-- APLIKASI UTAMA -->
+  <div id="appScreen" class="hidden min-h-screen flex flex-col">
+    <!-- TOPBAR -->
+    <header class="no-print sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 font-bold">MK</div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm sm:text-base">Mo.kas Pro</span>
+              <span id="syncBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Realtime</span>
+              <span id="pendingBadge" class="hidden text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">0 Pending</span>
+            </div>
+            <p class="text-[11px] text-slate-400">User: <span id="activeUserLabel" class="text-slate-200 font-medium">-</span></p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="businessSwitcher" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs sm:text-sm">
+            <option value="all">Semua Bidang Usaha (Gabungan)</option>
+          </select>
+          <button id="flushPendingBtn" class="hidden rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 px-3 py-2 text-xs">
+            Sync Pending
+          </button>
+          <button id="logoutBtn" class="rounded-xl bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs">Keluar</button>
+        </div>
+      </div>
+
+      <!-- NAV TABS -->
+      <nav class="max-w-7xl mx-auto flex gap-1.5 mt-3 overflow-x-auto pb-1 text-xs sm:text-sm">
+        <button data-tab="dashboard" class="tab-btn px-3.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold">Dashboard</button>
+        <button data-tab="transactions" class="tab-btn px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Transaksi &amp; Bukti</button>
+        <button data-tab="stock" class="tab-btn px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Stok &amp; Piutang</button>
+        <button data-tab="team" class="tab-btn px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Bidang Usaha &amp; Tim PIN</button>
+        <button data-tab="backup" class="tab-btn px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Backup JSON/CSV</button>
+      </nav>
+    </header>
+
+    <main class="max-w-7xl w-full mx-auto p-4 space-y-6 flex-1">
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">Uang Masuk</p>
+            <p id="kpiIncome" class="text-lg sm:text-2xl font-bold text-emerald-400 mt-1">Rp 0</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">Pengeluaran (Iklan/Ops/Promo)</p>
+            <p id="kpiExpense" class="text-lg sm:text-2xl font-bold text-rose-400 mt-1">Rp 0</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">Saldo Bersih</p>
+            <p id="kpiBalance" class="text-lg sm:text-2xl font-bold text-sky-400 mt-1">Rp 0</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <p class="text-xs text-slate-400">Stok Gudang / Piutang Luar</p>
+            <p id="kpiStock" class="text-lg sm:text-xl font-bold text-amber-300 mt-1">0 / 0 unit</p>
+          </div>
+        </div>
+
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+            <h2 class="text-sm font-semibold mb-3">Grafik Pemasukan vs Pengeluaran</h2>
+            <canvas id="cashChart" height="130"></canvas>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+            <h2 class="text-sm font-semibold">Rincian Kategori Pengeluaran</h2>
+            <div class="flex justify-between text-sm py-1.5 border-b border-slate-800">
+              <span class="text-slate-400">Iklan</span>
+              <span id="catIklan" class="font-semibold text-rose-300">Rp 0</span>
+            </div>
+            <div class="flex justify-between text-sm py-1.5 border-b border-slate-800">
+              <span class="text-slate-400">Operasional</span>
+              <span id="catOps" class="font-semibold text-rose-300">Rp 0</span>
+            </div>
+            <div class="flex justify-between text-sm py-1.5">
+              <span class="text-slate-400">Promosi</span>
+              <span id="catPromo" class="font-semibold text-rose-300">Rp 0</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: TRANSAKSI & BUKTI FOTO -->
+      <section id="tab-transactions" class="tab-panel hidden space-y-5">
+        <form id="txForm" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 grid sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Bidang Usaha</label>
+            <select id="txBusiness" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Jenis</label>
+            <select id="txType" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+              <option value="income">Uang Masuk</option>
+              <option value="expense">Pengeluaran</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Kategori</label>
+            <select id="txCategory" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+              <option value="uang_masuk">Uang Masuk</option>
+              <option value="iklan">Iklan</option>
+              <option value="operasional">Operasional</option>
+              <option value="promosi">Promosi</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Nominal (Rp)</label>
+            <input id="txAmount" type="number" min="0" required placeholder="150000" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Tanggal</label>
+            <input id="txDate" type="date" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Foto Bukti / Kwitansi</label>
+            <input id="txProofFile" type="file" accept="image/*" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs" />
+          </div>
+          <div class="sm:col-span-2 lg:col-span-4">
+            <label class="block text-xs text-slate-400 mb-1">Catatan</label>
+            <input id="txNote" type="text" placeholder="Contoh: Iklan TikTok Rumah Tani / Transfer supplier" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div class="sm:col-span-2 flex items-end gap-2">
+            <button type="submit" class="flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 text-sm">
+              Simpan Transaksi
+            </button>
+          </div>
+        </form>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap gap-2 text-xs">
+            <select id="filterCategory" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5">
+              <option value="all">Semua Kategori</option>
+              <option value="uang_masuk">Uang Masuk</option>
+              <option value="iklan">Iklan</option>
+              <option value="operasional">Operasional</option>
+              <option value="promosi">Promosi</option>
+            </select>
+            <select id="filterProof" class="rounded-lg bg-slate-900 border border-slate-700 px-3 py-1.5">
+              <option value="all">Semua Bukti Foto</option>
+              <option value="has_proof">Ada Bukti Foto</option>
+              <option value="no_proof">Tanpa Bukti Foto</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-800/70 text-slate-300">
+              <tr>
+                <th class="p-3">Tanggal</th>
+                <th class="p-3">Usaha</th>
+                <th class="p-3">Kategori</th>
+                <th class="p-3">Catatan</th>
+                <th class="p-3">Input Oleh</th>
+                <th class="p-3 text-right">Nominal</th>
+                <th class="p-3 text-center">Bukti</th>
+                <th class="p-3 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: STOK GUDANG & PIUTANG LUAR -->
+      <section id="tab-stock" class="tab-panel hidden space-y-5">
+        <form id="stockForm" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 grid sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Bidang Usaha</label>
+            <select id="stockBusiness" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">SKU</label>
+            <input id="stockSku" type="text" placeholder="BIO-01" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div class="lg:col-span-2">
+            <label class="block text-xs text-slate-400 mb-1">Nama Produk</label>
+            <input id="stockName" type="text" required placeholder="BIOSOLTAMAX / Skincare" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Stok Gudang</label>
+            <input id="stockWarehouse" type="number" min="0" value="0" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Harga Satuan (Rp)</label>
+            <input id="stockPrice" type="number" min="0" value="0" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div class="sm:col-span-2 lg:col-span-4">
+            <label class="block text-xs text-slate-400 mb-1">Catatan Piutang Luar</label>
+            <input id="stockReceivableNote" type="text" placeholder="Contoh: Titip agen / reseller" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+          <div class="sm:col-span-2 flex items-end">
+            <button type="submit" class="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 text-sm">
+              Simpan Produk Stok
+            </button>
+          </div>
+        </form>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+          <table class="w-full text-left text-xs sm:text-sm">
+            <thead class="bg-slate-800/70 text-slate-300">
+              <tr>
+                <th class="p-3">Produk</th>
+                <th class="p-3">Usaha</th>
+                <th class="p-3 text-right">Gudang</th>
+                <th class="p-3 text-right">Piutang Luar</th>
+                <th class="p-3 text-right">Harga</th>
+                <th class="p-3">Catatan</th>
+                <th class="p-3 text-center">Pindah / Lunasi</th>
+              </tr>
+            </thead>
+            <tbody id="stockTableBody" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: BIDANG USAHA & TIM PIN -->
+      <section id="tab-team" class="tab-panel hidden grid md:grid-cols-2 gap-5">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <h2 class="text-sm font-semibold">Tambah Bidang Usaha</h2>
+          <form id="bizForm" class="space-y-3">
+            <input id="bizName" type="text" required placeholder="Nama Bidang Usaha (mis. Rumah Tani Indonesia)" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            <button type="submit" class="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 text-sm">
+              Tambah Bidang Usaha
+            </button>
+          </form>
+          <ul id="bizList" class="divide-y divide-slate-800 text-sm"></ul>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <h2 class="text-sm font-semibold">Kelola Tim (Nama &amp; PIN SHA-256)</h2>
+          <form id="teamForm" class="space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <input id="teamName" type="text" required placeholder="Nama (mis. Yoga)" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+              <input id="teamPin" type="password" inputmode="numeric" required placeholder="PIN baru" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            </div>
+            <select id="teamRole" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+              <option value="owner">Owner (Akses Semua)</option>
+              <option value="manager">Manager</option>
+              <option value="admin">Admin</option>
+            </select>
+            <div>
+              <p class="text-xs text-slate-400 mb-1">Akses Bidang Usaha (kosongkan = semua):</p>
+              <div id="teamBizChecks" class="flex flex-wrap gap-2 text-xs"></div>
+            </div>
+            <button type="submit" class="w-full rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold py-2 text-sm">
+              Simpan &amp; Sync PIN ke Firestore
+            </button>
+          </form>
+          <ul id="teamList" class="divide-y divide-slate-800 text-sm"></ul>
+        </div>
+      </section>
+
+      <!-- TAB 5: BACKUP JSON / CSV -->
+      <section id="tab-backup" class="tab-panel hidden space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-semibold">Export / Import JSON &amp; CSV</h2>
+          <div class="flex flex-wrap gap-3">
+            <button id="exportJsonBtn" class="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-4 py-2 text-sm">
+              Export JSON (Backup)
+            </button>
+            <label class="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm cursor-pointer">
+              Import JSON
+              <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+            </label>
+            <button id="exportCsvBtn" class="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-sm">
+              Export CSV Transaksi
+            </button>
+          </div>
+          <p class="text-xs text-slate-400">
+            Catatan: Foto bukti transfer/kwitansi dikompresi ke JPEG Base64 di Firestore (Spark gratis). Lakukan Export JSON berkala sebagai cadangan.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL BUKTI / KWITANSI -->
+  <div id="proofModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="proofTitle" class="font-semibold text-sm">Kwitansi / Bukti Transfer</h3>
+        <button id="closeProofBtn" class="text-xs px-2.5 py-1 rounded bg-slate-800">Tutup</button>
+      </div>
+      <div id="proofBody" class="space-y-2 text-xs text-slate-300"></div>
+      <div class="flex justify-end gap-2 no-print">
+        <button onclick="window.print()" class="rounded-lg bg-emerald-500 text-slate-950 font-semibold px-3 py-1.5 text-xs">
+          Cetak Kwitansi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, updateDoc, deleteDoc,
+      query, where, onSnapshot, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD9o08TZVxr2cqek0qkkzv_ldIIXCllUNk",
+      authDomain: "mokas-pro.firebaseapp.com",
+      projectId: "mokas-pro",
+      storageBucket: "mokas-pro.firebasestorage.app",
+      messagingSenderId: "635063842632",
+      appId: "1:635063842632:web:243f6abde9a59e2c74257d",
+      measurementId: "G-LH65K60YJ5"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const LS = {
+      session: "mokas_session_v1",
+      team: "mokas_team_pins_v1",
+      biz: "mokas_businesses_v1",
+      cache: (id) => `mokas_cache_${id}`,
+      pending: (id) => `mokas_pending_${id}`,
+    };
+
+    const state = {
+      session: JSON.parse(localStorage.getItem(LS.session) || "null"),
+      team: JSON.parse(localStorage.getItem(LS.team) || "[]"),
+      businesses: JSON.parse(localStorage.getItem(LS.biz) || "[]"),
+      transactions: [],
+      stock: [],
+      selectedBiz: "all",
+      unsubTx: null,
+      unsubStock: null,
+      chart: null,
+    };
+
+    const fmtRp = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
+    const slugify = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "usaha";
+
+    async function hashPin(salt, pin) {
+      const raw = new TextEncoder().encode(`${salt}${String(pin).trim()}`);
+      const buf = await crypto.subtle.digest("SHA-256", raw);
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function compressProofToBase64(file, maxWidth = 640, quality = 0.55) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            let out = canvas.toDataURL("image/jpeg", quality);
+            if (out.length > 750_000) out = canvas.toDataURL("image/jpeg", 0.35);
+            resolve(out);
+          };
+          img.onerror = reject;
+          img.src = reader.result;
         };
-        img.onerror = reject;
-        img.src = reader.result;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
 
-  // Helper key localStorage multi-bidang usaha
-  export const lsKeys = {
-    session: "mokas_session_v1",
-    team: "mokas_team_pins_v1",
-    businesses: "mokas_businesses_v1",
-    cache: (bizId) => `mokas_cache_${bizId}`,
-    pending: (bizId) => `mokas_pending_${bizId}`,
-  };
+    function renderLoginSelect() {
+      const sel = document.getElementById("loginNameSelect");
+      sel.innerHTML = '<option value="">-- Pilih Nama --</option>' +
+        state.team.map(m => `<option value="${m.id}">${m.name} (${m.role})</option>`).join("");
+    }
 
-  // Simpan/sync akun Nama + PIN ke Firestore (team_pins) & localStorage
-  export async function saveTeamMemberPin({ name, role, pin, allowedBusinesses }) {
-    const cleanName = name.trim();
-    const id = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const salt = `mokas-${id}-`;
-    const pinHash = await hashPin(salt, pin);
+    function getAllowedBusinesses() {
+      if (!state.session) return [];
+      const allowed = state.session.allowedBusinesses || ["all"];
+      if (state.session.role === "owner" || allowed.includes("all")) return state.businesses;
+      return state.businesses.filter(b => allowed.includes(b.id));
+    }
 
-    const memberDoc = {
-      id,
-      name: cleanName,
-      role: role || "admin",
-      salt,
-      pinHash,
-      allowedBusinesses: allowedBusinesses?.length ? allowedBusinesses : ["all"],
-      updatedAt: serverTimestamp(),
-    };
+    function renderBusinessSelectors() {
+      const allowedBiz = getAllowedBusinesses();
+      const switcher = document.getElementById("businessSwitcher");
+      const txBiz = document.getElementById("txBusiness");
+      const stockBiz = document.getElementById("stockBusiness");
+      const checks = document.getElementById("teamBizChecks");
 
-    const current = JSON.parse(localStorage.getItem(lsKeys.team) || "[]");
-    const next = [...current.filter(m => m.id !== id), memberDoc];
-    localStorage.setItem(lsKeys.team, JSON.stringify(next));
+      const canAll = state.session?.role === "owner" || (state.session?.allowedBusinesses || []).includes("all");
+      switcher.innerHTML = (canAll ? '<option value="all">Semua Bidang Usaha (Gabungan)</option>' : "") +
+        allowedBiz.map(b => `<option value="${b.id}">${b.name}</option>`).join("");
 
-    await setDoc(doc(db, "team_pins", id), memberDoc, { merge: true });
-    return memberDoc;
-  }
+      if (!canAll && allowedBiz.length && state.selectedBiz === "all") {
+        state.selectedBiz = allowedBiz[0].id;
+      }
+      switcher.value = state.selectedBiz;
 
-  // Listener realtime team_pins -> update cache lokal
-  export function subscribeTeamPins(onUpdate) {
-    return onSnapshot(collection(db, "team_pins"), (snap) => {
+      const optionsHtml = allowedBiz.map(b => `<option value="${b.id}">${b.name}</option>`).join("");
+      txBiz.innerHTML = optionsHtml || '<option value="">Buat bidang usaha dulu</option>';
+      stockBiz.innerHTML = optionsHtml || '<option value="">Buat bidang usaha dulu</option>';
+
+      checks.innerHTML = state.businesses.map(b =>
+        `<label class="flex items-center gap-1 bg-slate-950 border border-slate-700 px-2 py-1 rounded">
+          <input type="checkbox" class="team-biz-cb" value="${b.id}" /> ${b.name}
+        </label>`
+      ).join("");
+
+      document.getElementById("bizList").innerHTML = state.businesses.map(b =>
+        `<li class="py-2 flex justify-between"><span>${b.name}</span><span class="text-xs text-slate-400">${b.id}</span></li>`
+      ).join("") || '<li class="py-2 text-slate-400">Belum ada bidang usaha.</li>';
+    }
+
+    function renderTeamList() {
+      document.getElementById("teamList").innerHTML = state.team.map(m =>
+        `<li class="py-2 flex justify-between items-center">
+          <div><span class="font-medium">${m.name}</span> <span class="text-xs text-slate-400">(${m.role})</span></div>
+          <span class="text-xs text-emerald-300">${(m.allowedBusinesses || ["all"]).join(", ")}</span>
+        </li>`
+      ).join("") || '<li class="py-2 text-slate-400">Belum ada tim.</li>';
+    }
+
+    function renderDashboard() {
+      const catFilter = document.getElementById("filterCategory").value;
+      const proofFilter = document.getElementById("filterProof").value;
+      const rows = state.transactions.filter(t => {
+        if (catFilter !== "all" && t.category !== catFilter) return false;
+        if (proofFilter === "has_proof" && !t.proofBase64) return false;
+        if (proofFilter === "no_proof" && t.proofBase64) return false;
+        return true;
+      });
+
+      const income = rows.filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const expense = rows.filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const iklan = rows.filter(t => t.category === "iklan").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const ops = rows.filter(t => t.category === "operasional").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const promo = rows.filter(t => t.category === "promosi").reduce((s, t) => s + Number(t.amount || 0), 0);
+
+      const wh = state.stock.reduce((s, i) => s + Number(i.warehouseQty || 0), 0);
+      const rec = state.stock.reduce((s, i) => s + Number(i.receivableQty || 0), 0);
+
+      document.getElementById("kpiIncome").textContent = fmtRp(income);
+      document.getElementById("kpiExpense").textContent = fmtRp(expense);
+      document.getElementById("kpiBalance").textContent = fmtRp(income - expense);
+      document.getElementById("kpiStock").textContent = `${wh} / ${rec} unit`;
+      document.getElementById("catIklan").textContent = fmtRp(iklan);
+      document.getElementById("catOps").textContent = fmtRp(ops);
+      document.getElementById("catPromo").textContent = fmtRp(promo);
+
+      const bizMap = Object.fromEntries(state.businesses.map(b => [b.id, b.name]));
+      document.getElementById("txTableBody").innerHTML = rows.slice().sort((a,b) => (b.txDate||"").localeCompare(a.txDate||"")).map(t => `
+        <tr>
+          <td class="p-3 whitespace-nowrap">${t.txDate || "-"}</td>
+          <td class="p-3">${bizMap[t.businessId] || t.businessId}</td>
+          <td class="p-3 capitalize">${t.category || t.type}</td>
+          <td class="p-3">${t.note || "-"}</td>
+          <td class="p-3 text-slate-400">${t.actorName || "-"}</td>
+          <td class="p-3 text-right font-semibold ${t.type === "income" ? "text-emerald-400" : "text-rose-400"}">${fmtRp(t.amount)}</td>
+          <td class="p-3 text-center">
+            ${t.proofBase64
+              ? `<button data-proof="${t.id}" class="view-proof-btn px-2 py-1 rounded bg-sky-500/20 text-sky-300 text-xs">Lihat</button>`
+              : `<span class="text-slate-500 text-xs">-</span>`}
+          </td>
+          <td class="p-3 text-center">
+            <button data-del-tx="${t.id}" class="del-tx-btn px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-xs">Hapus</button>
+          </td>
+        </tr>
+      `).join("") || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Belum ada transaksi.</td></tr>';
+
+      document.getElementById("stockTableBody").innerHTML = state.stock.map(i => `
+        <tr>
+          <td class="p-3 font-medium">${i.name} <span class="text-xs text-slate-400">${i.sku || ""}</span></td>
+          <td class="p-3">${bizMap[i.businessId] || i.businessId}</td>
+          <td class="p-3 text-right text-emerald-300 font-semibold">${i.warehouseQty || 0}</td>
+          <td class="p-3 text-right text-amber-300 font-semibold">${i.receivableQty || 0}</td>
+          <td class="p-3 text-right">${fmtRp(i.unitPrice)}</td>
+          <td class="p-3 text-slate-400">${i.receivableNote || "-"}</td>
+          <td class="p-3 text-center space-x-1 whitespace-nowrap">
+            <button data-move="${i.id}" class="move-stock-btn px-2 py-1 rounded bg-amber-500/20 text-amber-300 text-xs">+Piutang</button>
+            <button data-settle="${i.id}" class="settle-stock-btn px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs">Lunas</button>
+          </td>
+        </tr>
+      `).join("") || '<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada produk stok.</td></tr>';
+
+      const ctx = document.getElementById("cashChart").getContext("2d");
+      if (state.chart) state.chart.destroy();
+      state.chart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["Uang Masuk", "Iklan", "Operasional", "Promosi"],
+          datasets: [{
+            label: "Rupiah",
+            data: [income, iklan, ops, promo],
+            backgroundColor: ["#34d399", "#fb7185", "#f87171", "#fbbf24"],
+            borderRadius: 8,
+          }],
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+      });
+
+      updatePendingBadge();
+    }
+
+    function updatePendingBadge() {
+      const pending = JSON.parse(localStorage.getItem(LS.pending(state.selectedBiz)) || "[]");
+      const badge = document.getElementById("pendingBadge");
+      const btn = document.getElementById("flushPendingBtn");
+      if (pending.length) {
+        badge.textContent = `${pending.length} Pending`;
+        badge.classList.remove("hidden");
+        btn.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+        btn.classList.add("hidden");
+      }
+    }
+
+    function attachListeners() {
+      state.unsubTx?.();
+      state.unsubStock?.();
+
+      const bizId = state.selectedBiz;
+      const cached = JSON.parse(localStorage.getItem(LS.cache(bizId)) || '{"tx":[],"stock":[]}');
+      state.transactions = cached.tx || [];
+      state.stock = cached.stock || [];
+      renderDashboard();
+
+      const txQuery = bizId === "all"
+        ? collection(db, "transactions")
+        : query(collection(db, "transactions"), where("businessId", "==", bizId));
+      const stockQuery = bizId === "all"
+        ? collection(db, "stock_items")
+        : query(collection(db, "stock_items"), where("businessId", "==", bizId));
+
+      state.unsubTx = onSnapshot(txQuery, (snap) => {
+        state.transactions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        localStorage.setItem(LS.cache(bizId), JSON.stringify({ tx: state.transactions, stock: state.stock }));
+        renderDashboard();
+      });
+
+      state.unsubStock = onSnapshot(stockQuery, (snap) => {
+        state.stock = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        localStorage.setItem(LS.cache(bizId), JSON.stringify({ tx: state.transactions, stock: state.stock }));
+        renderDashboard();
+      });
+    }
+
+    function enterApp() {
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("appScreen").classList.remove("hidden");
+      document.getElementById("activeUserLabel").textContent = `${state.session.name} (${state.session.role})`;
+      renderBusinessSelectors();
+      renderTeamList();
+      attachListeners();
+    }
+
+    // Sync tim & bidang usaha realtime
+    onSnapshot(collection(db, "team_pins"), (snap) => {
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      localStorage.setItem(lsKeys.team, JSON.stringify(list));
-      onUpdate?.(list);
+      if (list.length) {
+        state.team = list;
+        localStorage.setItem(LS.team, JSON.stringify(list));
+      }
+      renderLoginSelect();
+      renderTeamList();
+      document.getElementById("loginStatus").textContent = "Terhubung ke Firestore (Realtime aktif).";
+    }, () => {
+      renderLoginSelect();
+      document.getElementById("loginStatus").textContent = "Mode cache lokal (cek Firestore Rules).";
     });
-  }
 
-  // Listener realtime transaksi per bidang usaha + cache localStorage
-  export function subscribeBusinessTransactions(bizId, onUpdate) {
-    const colRef = collection(db, "transactions");
-    const q = bizId === "all" ? colRef : query(colRef, where("businessId", "==", bizId));
-
-    return onSnapshot(q, (snap) => {
-      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const prev = JSON.parse(localStorage.getItem(lsKeys.cache(bizId)) || '{"tx":[],"stock":[]}');
-      localStorage.setItem(lsKeys.cache(bizId), JSON.stringify({ ...prev, tx: rows }));
-      onUpdate?.(rows);
+    onSnapshot(collection(db, "businesses"), (snap) => {
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (list.length) {
+        state.businesses = list;
+        localStorage.setItem(LS.biz, JSON.stringify(list));
+      }
+      if (state.session) renderBusinessSelectors();
     });
-  }
 
-  // Simpan transaksi (dengan proofBase64 hasil kompresi Canvas)
-  export async function saveTransactionFirestore(txPayload) {
-    const txRef = txPayload.id ? doc(db, "transactions", txPayload.id) : doc(collection(db, "transactions"));
-    const record = {
-      ...txPayload,
-      id: txRef.id,
-      amount: Number(txPayload.amount) || 0,
-      updatedAt: serverTimestamp(),
-      createdAt: txPayload.createdAt || serverTimestamp(),
-    };
-    await setDoc(txRef, record, { merge: true });
-    return record;
-  }
+    // Bootstrap akun owner pertama
+    document.getElementById("bootstrapBtn").addEventListener("click", async () => {
+      const name = document.getElementById("bootstrapName").value.trim();
+      const pin = document.getElementById("bootstrapPin").value.trim();
+      if (!name || !pin) return alert("Isi nama & PIN owner terlebih dahulu.");
+      const id = slugify(name);
+      const salt = `mokas-${id}-`;
+      const docData = { id, name, role: "owner", salt, pinHash: await hashPin(salt, pin), allowedBusinesses: ["all"], updatedAt: serverTimestamp() };
+      await setDoc(doc(db, "team_pins", id), docData, { merge: true });
+      state.session = docData;
+      localStorage.setItem(LS.session, JSON.stringify(docData));
+      enterApp();
+    });
 
-  export async function updateStockFirestore(itemId, patch) {
-    await updateDoc(doc(db, "stock_items", itemId), { ...patch, updatedAt: serverTimestamp() });
-  }
+    // Login Nama + PIN
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("loginNameSelect").value;
+      const pin = document.getElementById("loginPinInput").value;
+      const member = state.team.find(m => m.id === id);
+      if (!member) return alert("Pilih nama terlebih dahulu.");
+      const computed = await hashPin(member.salt, pin);
+      if (computed !== member.pinHash) return alert("PIN salah.");
+      state.session = member;
+      localStorage.setItem(LS.session, JSON.stringify(member));
+      enterApp();
+    });
 
-  export async function deleteTransactionFirestore(txId) {
-    await deleteDoc(doc(db, "transactions", txId));
-  }
-</script>
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      state.unsubTx?.();
+      state.unsubStock?.();
+      localStorage.removeItem(LS.session);
+      state.session = null;
+      document.getElementById("appScreen").classList.add("hidden");
+      document.getElementById("loginScreen").classList.remove("hidden");
+    });
+
+    // Tabs
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.className = "tab-btn px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700");
+        btn.className = "tab-btn px-3.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold";
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.remove("hidden");
+      });
+    });
+
+    document.getElementById("businessSwitcher").addEventListener("change", (e) => {
+      state.selectedBiz = e.target.value;
+      attachListeners();
+    });
+
+    document.getElementById("filterCategory").addEventListener("change", renderDashboard);
+    document.getElementById("filterProof").addEventListener("change", renderDashboard);
+    document.getElementById("txDate").value = new Date().toISOString().slice(0, 10);
+
+    // Simpan transaksi + foto Base64
+    document.getElementById("txForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const businessId = document.getElementById("txBusiness").value;
+      if (!businessId) return alert("Buat bidang usaha dulu.");
+      const file = document.getElementById("txProofFile").files[0];
+      const proofBase64 = file ? await compressProofToBase64(file) : "";
+      const id = `tx-${Date.now()}`;
+      const record = {
+        id,
+        businessId,
+        type: document.getElementById("txType").value,
+        category: document.getElementById("txCategory").value,
+        amount: Number(document.getElementById("txAmount").value || 0),
+        txDate: document.getElementById("txDate").value,
+        note: document.getElementById("txNote").value.trim(),
+        actorName: state.session?.name || "Tim",
+        proofBase64,
+        createdAt: serverTimestamp(),
+      };
+
+      if (!navigator.onLine) {
+        const pending = JSON.parse(localStorage.getItem(LS.pending(state.selectedBiz)) || "[]");
+        pending.push(record);
+        localStorage.setItem(LS.pending(state.selectedBiz), JSON.stringify(pending));
+        updatePendingBadge();
+        alert("Offline: transaksi disimpan ke antrean pending.");
+      } else {
+        await setDoc(doc(db, "transactions", id), record);
+      }
+      e.target.reset();
+      document.getElementById("txDate").value = new Date().toISOString().slice(0, 10);
+    });
+
+    document.getElementById("flushPendingBtn").addEventListener("click", async () => {
+      const key = LS.pending(state.selectedBiz);
+      const pending = JSON.parse(localStorage.getItem(key) || "[]");
+      for (const item of pending) {
+        await setDoc(doc(db, "transactions", item.id), { ...item, createdAt: serverTimestamp() }, { merge: true });
+      }
+      localStorage.removeItem(key);
+      updatePendingBadge();
+    });
+
+    // Tabel aksi transaksi
+    document.getElementById("txTableBody").addEventListener("click", async (e) => {
+      const proofId = e.target.dataset.proof;
+      const delId = e.target.dataset.delTx;
+      if (proofId) {
+        const tx = state.transactions.find(t => t.id === proofId);
+        if (!tx) return;
+        document.getElementById("proofTitle").textContent = `Kwitansi — ${tx.category} (${fmtRp(tx.amount)})`;
+        document.getElementById("proofBody").innerHTML = `
+          <p>Tanggal: <b>${tx.txDate}</b> | Input: <b>${tx.actorName || "-"}</b></p>
+          <p>Catatan: ${tx.note || "-"}</p>
+          <img src="${tx.proofBase64}" alt="Bukti" class="w-full rounded-xl border border-slate-700 mt-2" />
+        `;
+        document.getElementById("proofModal").classList.remove("hidden");
+      }
+      if (delId && confirm("Hapus transaksi ini?")) {
+        await deleteDoc(doc(db, "transactions", delId));
+      }
+    });
+    document.getElementById("closeProofBtn").addEventListener("click", () => {
+      document.getElementById("proofModal").classList.add("hidden");
+    });
+
+    // Simpan stok
+    document.getElementById("stockForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const businessId = document.getElementById("stockBusiness").value;
+      if (!businessId) return alert("Buat bidang usaha dulu.");
+      const id = `stk-${Date.now()}`;
+      await setDoc(doc(db, "stock_items", id), {
+        id,
+        businessId,
+        sku: document.getElementById("stockSku").value.trim(),
+        name: document.getElementById("stockName").value.trim(),
+        warehouseQty: Number(document.getElementById("stockWarehouse").value || 0),
+        receivableQty: 0,
+        unitPrice: Number(document.getElementById("stockPrice").value || 0),
+        receivableNote: document.getElementById("stockReceivableNote").value.trim(),
+        updatedAt: serverTimestamp(),
+      });
+      e.target.reset();
+    });
+
+    // Pindah stok gudang -> piutang & pelunasan
+    document.getElementById("stockTableBody").addEventListener("click", async (e) => {
+      const moveId = e.target.dataset.move;
+      const settleId = e.target.dataset.settle;
+      if (moveId) {
+        const item = state.stock.find(i => i.id === moveId);
+        const qty = Number(prompt("Jumlah unit dipindah ke piutang luar:", "1") || 0);
+        if (qty <= 0 || qty > (item.warehouseQty || 0)) return alert("Jumlah tidak valid.");
+        await updateDoc(doc(db, "stock_items", moveId), {
+          warehouseQty: Number(item.warehouseQty) - qty,
+          receivableQty: Number(item.receivableQty || 0) + qty,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (settleId) {
+        const item = state.stock.find(i => i.id === settleId);
+        const qty = Number(prompt("Jumlah unit piutang yang dilunasi:", "1") || 0);
+        if (qty <= 0 || qty > (item.receivableQty || 0)) return alert("Jumlah tidak valid.");
+        await updateDoc(doc(db, "stock_items", settleId), {
+          receivableQty: Number(item.receivableQty) - qty,
+          updatedAt: serverTimestamp(),
+        });
+        const txId = `tx-${Date.now()}`;
+        await setDoc(doc(db, "transactions", txId), {
+          id: txId,
+          businessId: item.businessId,
+          type: "income",
+          category: "uang_masuk",
+          amount: qty * Number(item.unitPrice || 0),
+          txDate: new Date().toISOString().slice(0, 10),
+          note: `Pelunasan piutang ${item.name} (${qty} unit)`,
+          actorName: state.session?.name || "Tim",
+          proofBase64: "",
+          createdAt: serverTimestamp(),
+        });
+      }
+    });
+
+    // Tambah bidang usaha
+    document.getElementById("bizForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("bizName").value.trim();
+      const id = slugify(name) + "-" + Date.now().toString().slice(-3);
+      await setDoc(doc(db, "businesses", id), { id, name, createdAt: serverTimestamp() });
+      e.target.reset();
+    });
+
+    // Tambah/update PIN tim
+    document.getElementById("teamForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("teamName").value.trim();
+      const pin = document.getElementById("teamPin").value.trim();
+      const role = document.getElementById("teamRole").value;
+      const checked = [...document.querySelectorAll(".team-biz-cb:checked")].map(c => c.value);
+      const id = slugify(name);
+      const salt = `mokas-${id}-`;
+      await setDoc(doc(db, "team_pins", id), {
+        id, name, role, salt,
+        pinHash: await hashPin(salt, pin),
+        allowedBusinesses: role === "owner" || !checked.length ? ["all"] : checked,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      e.target.reset();
+      alert("PIN tersimpan & tersinkron ke Firestore.");
+    });
+
+    // Export / Import JSON & CSV
+    document.getElementById("exportJsonBtn").addEventListener("click", () => {
+      const payload = {
+        app: "Mo.kas Pro",
+        exportedAt: new Date().toISOString(),
+        businesses: state.businesses,
+        transactions: state.transactions,
+        stock: state.stock,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `mokas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    });
+
+    document.getElementById("importJsonInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const data = JSON.parse(await file.text());
+      for (const b of data.businesses || []) await setDoc(doc(db, "businesses", b.id), b, { merge: true });
+      for (const t of data.transactions || []) await setDoc(doc(db, "transactions", t.id), t, { merge: true });
+      for (const s of data.stock || []) await setDoc(doc(db, "stock_items", s.id), s, { merge: true });
+      alert("Import JSON selesai.");
+    });
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const headers = ["id","businessId","type","category","amount","txDate","actorName","note","hasProof"];
+      const lines = [headers.join(",")].concat(
+        state.transactions.map(t => headers.map(h => JSON.stringify(h === "hasProof" ? Boolean(t.proofBase64) : (t[h] ?? ""))).join(","))
+      );
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `mokas-transaksi-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    });
+
+    if (state.session) enterApp();
+  </script>
+</body>
+</html>
