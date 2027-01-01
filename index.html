@@ -94,28 +94,47 @@
         <button data-tab="team" class="tab-btn px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Bidang Usaha &amp; Tim PIN</button>
         <button data-tab="backup" class="tab-btn px-3.5 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">Backup JSON/CSV</button>
       </nav>
+
+      <!-- BAR FILTER TANGGAL HARIAN / MINGGUAN / CUSTOM (SHARED) -->
+      <div class="max-w-7xl mx-auto mt-2 pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" data-range="today" class="range-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700">Hari Ini</button>
+          <button type="button" data-range="7d" class="range-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700">7 Hari (Mingguan)</button>
+          <button type="button" data-range="30d" class="range-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700">30 Hari</button>
+          <button type="button" data-range="all" class="range-btn px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Semua</button>
+          <span class="text-slate-400 ml-1">Dari</span>
+          <input id="filterDateFrom" type="date" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1" />
+          <span class="text-slate-400">s/d</span>
+          <input id="filterDateTo" type="date" class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1" />
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="activeRangeLabel" class="text-slate-400">Periode: Semua Tanggal</span>
+          <button type="button" id="quickExportCsvBtn" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-medium">
+            Export CSV Durasi
+          </button>
+        </div>
+      </div>
     </header>
 
     <main class="max-w-7xl w-full mx-auto p-4 space-y-6 flex-1">
       <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard" class="tab-panel space-y-5">
-        <!-- KPI KEUANGAN -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-400">Uang Masuk</p>
+            <p class="text-xs text-slate-400">Uang Masuk (Sesuai Durasi)</p>
             <p id="kpiIncome" class="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">Rp 0</p>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-400">Pengeluaran (Iklan/Ops/Promo)</p>
+            <p class="text-xs text-slate-400">Pengeluaran (Sesuai Durasi)</p>
             <p id="kpiExpense" class="text-xl sm:text-2xl font-bold text-rose-400 mt-1">Rp 0</p>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-400">Saldo Bersih</p>
+            <p class="text-xs text-slate-400">Saldo Bersih (Sesuai Durasi)</p>
             <p id="kpiBalance" class="text-xl sm:text-2xl font-bold text-sky-400 mt-1">Rp 0</p>
           </div>
         </div>
 
-        <!-- KPI STOK GUDANG VS PIUTANG DI LUAR (TERPISAH + NOMINAL HARGA) -->
+        <!-- KPI STOK GUDANG VS PIUTANG DI LUAR -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-1">
             <div class="flex items-center justify-between">
@@ -138,11 +157,9 @@
 
         <!-- REKAP STOK GUDANG & PIUTANG PER BIDANG USAHA -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-semibold">Rekap Stok Gudang &amp; Piutang per Bidang Usaha</h2>
-              <p class="text-xs text-slate-400">Menampilkan total unit &amp; nominal harga tiap usaha + baris Total Semua Usaha</p>
-            </div>
+          <div>
+            <h2 class="text-sm font-semibold">Rekap Stok Gudang &amp; Piutang per Bidang Usaha</h2>
+            <p class="text-xs text-slate-400">Menampilkan total unit &amp; nominal harga tiap usaha + baris Total Semua Usaha</p>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs sm:text-sm">
@@ -163,7 +180,7 @@
 
         <div class="grid lg:grid-cols-3 gap-4">
           <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-4">
-            <h2 class="text-sm font-semibold mb-3">Grafik Pemasukan vs Pengeluaran</h2>
+            <h2 class="text-sm font-semibold mb-3">Grafik Pemasukan vs Pengeluaran (Sesuai Durasi)</h2>
             <canvas id="cashChart" height="130"></canvas>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
@@ -261,6 +278,7 @@
               <option value="no_proof">Tanpa Bukti Foto</option>
             </select>
           </div>
+          <span id="filteredCountLabel" class="text-xs text-slate-400">0 transaksi tampil</span>
         </div>
 
         <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
@@ -377,18 +395,18 @@
           <h2 class="text-base font-semibold">Export / Import JSON &amp; CSV</h2>
           <div class="flex flex-wrap gap-3">
             <button id="exportJsonBtn" class="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-4 py-2 text-sm">
-              Export JSON (Backup)
+              Export JSON (Backup Penuh)
             </button>
             <label class="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm cursor-pointer">
               Import JSON
               <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
             </label>
             <button id="exportCsvBtn" class="rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 text-sm">
-              Export CSV Transaksi
+              Export CSV (Sesuai Filter &amp; Durasi)
             </button>
           </div>
           <p class="text-xs text-slate-400">
-            Catatan: Foto bukti transfer/kwitansi dikompresi ke JPEG Base64 di Firestore (Spark gratis). Lakukan Export JSON berkala sebagai cadangan.
+            CSV otomatis mengikuti filter tanggal (harian/mingguan/custom), kategori, bukti foto, dan bidang usaha aktif. Untuk arsip beserta foto Base64, gunakan Export JSON.
           </p>
         </div>
       </section>
@@ -478,6 +496,7 @@
       transactions: [],
       stock: [],
       selectedBiz: "all",
+      activeRange: "all",
       settlingItem: null,
       unsubTx: null,
       unsubStock: null,
@@ -514,6 +533,94 @@
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+    }
+
+    function getFilteredTransactions() {
+      const catFilter = document.getElementById("filterCategory").value;
+      const proofFilter = document.getElementById("filterProof").value;
+      const from = document.getElementById("filterDateFrom")?.value || "";
+      const to = document.getElementById("filterDateTo")?.value || "";
+
+      return state.transactions.filter((t) => {
+        if (catFilter !== "all" && t.category !== catFilter) return false;
+        if (proofFilter === "has_proof" && !t.proofBase64) return false;
+        if (proofFilter === "no_proof" && t.proofBase64) return false;
+        if (from && (t.txDate || "") < from) return false;
+        if (to && (t.txDate || "") > to) return false;
+        return true;
+      });
+    }
+
+    function updateRangeLabel() {
+      const from = document.getElementById("filterDateFrom")?.value || "";
+      const to = document.getElementById("filterDateTo")?.value || "";
+      const labelEl = document.getElementById("activeRangeLabel");
+      if (!from && !to) labelEl.textContent = "Periode: Semua Tanggal";
+      else if (from === to) labelEl.textContent = `Periode: ${from}`;
+      else labelEl.textContent = `Periode: ${from || "awal"} s/d ${to || "akhir"}`;
+    }
+
+    function setActiveRangeButton(range) {
+      state.activeRange = range;
+      document.querySelectorAll(".range-btn").forEach((btn) => {
+        const active = btn.dataset.range === range;
+        btn.className = active
+          ? "range-btn px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+          : "range-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700";
+      });
+    }
+
+    function applyPresetRange(range) {
+      const toEl = document.getElementById("filterDateTo");
+      const fromEl = document.getElementById("filterDateFrom");
+      const today = new Date();
+      const fmt = (d) => d.toISOString().slice(0, 10);
+
+      if (range === "all") {
+        fromEl.value = "";
+        toEl.value = "";
+      } else if (range === "today") {
+        fromEl.value = fmt(today);
+        toEl.value = fmt(today);
+      } else if (range === "7d") {
+        const start = new Date(today);
+        start.setDate(today.getDate() - 6);
+        fromEl.value = fmt(start);
+        toEl.value = fmt(today);
+      } else if (range === "30d") {
+        const start = new Date(today);
+        start.setDate(today.getDate() - 29);
+        fromEl.value = fmt(start);
+        toEl.value = fmt(today);
+      }
+      setActiveRangeButton(range);
+      renderDashboard();
+    }
+
+    function exportFilteredCsv() {
+      const rows = getFilteredTransactions();
+      const bizMap = Object.fromEntries(state.businesses.map((b) => [b.id, b.name]));
+      const headers = ["txDate", "businessName", "businessId", "type", "category", "amount", "actorName", "note", "hasProof"];
+      const lines = [headers.join(",")].concat(
+        rows.map((t) =>
+          headers
+            .map((h) => {
+              if (h === "businessName") return JSON.stringify(bizMap[t.businessId] || t.businessId || "");
+              if (h === "hasProof") return JSON.stringify(Boolean(t.proofBase64));
+              return JSON.stringify(t[h] ?? "");
+            })
+            .join(",")
+        )
+      );
+
+      const from = document.getElementById("filterDateFrom")?.value || "awal";
+      const to = document.getElementById("filterDateTo")?.value || "akhir";
+      const bizTag = state.selectedBiz === "all" ? "semua-usaha" : state.selectedBiz;
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `mokas-${bizTag}-${from}-sd-${to}.csv`;
+      a.click();
     }
 
     function toggleSaleStockBox() {
@@ -587,14 +694,9 @@
     }
 
     function renderDashboard() {
-      const catFilter = document.getElementById("filterCategory").value;
-      const proofFilter = document.getElementById("filterProof").value;
-      const rows = state.transactions.filter(t => {
-        if (catFilter !== "all" && t.category !== catFilter) return false;
-        if (proofFilter === "has_proof" && !t.proofBase64) return false;
-        if (proofFilter === "no_proof" && t.proofBase64) return false;
-        return true;
-      });
+      updateRangeLabel();
+      const rows = getFilteredTransactions();
+      document.getElementById("filteredCountLabel").textContent = `${rows.length} transaksi tampil`;
 
       const income = rows.filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
       const expense = rows.filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount || 0), 0);
@@ -602,7 +704,6 @@
       const ops = rows.filter(t => t.category === "operasional").reduce((s, t) => s + Number(t.amount || 0), 0);
       const promo = rows.filter(t => t.category === "promosi").reduce((s, t) => s + Number(t.amount || 0), 0);
 
-      // Total stok gudang vs piutang di luar (unit & nominal harga)
       let whQty = 0, whVal = 0, recQty = 0, recVal = 0;
       const summaryByBiz = {};
 
@@ -685,7 +786,7 @@
             <button data-del-tx="${t.id}" class="del-tx-btn px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-xs">Hapus</button>
           </td>
         </tr>
-      `).join("") || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Belum ada transaksi.</td></tr>';
+      `).join("") || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Belum ada transaksi pada rentang ini.</td></tr>';
 
       document.getElementById("stockTableBody").innerHTML = state.stock.map(i => {
         const wq = Number(i.warehouseQty || 0);
@@ -848,6 +949,21 @@
         document.getElementById(`tab-${btn.dataset.tab}`).classList.remove("hidden");
       });
     });
+
+    document.querySelectorAll(".range-btn").forEach(btn => {
+      btn.addEventListener("click", () => applyPresetRange(btn.dataset.range));
+    });
+    document.getElementById("filterDateFrom").addEventListener("change", () => {
+      setActiveRangeButton("custom");
+      renderDashboard();
+    });
+    document.getElementById("filterDateTo").addEventListener("change", () => {
+      setActiveRangeButton("custom");
+      renderDashboard();
+    });
+
+    document.getElementById("quickExportCsvBtn").addEventListener("click", exportFilteredCsv);
+    document.getElementById("exportCsvBtn").addEventListener("click", exportFilteredCsv);
 
     document.getElementById("businessSwitcher").addEventListener("change", (e) => {
       state.selectedBiz = e.target.value;
@@ -1078,18 +1194,6 @@
       for (const t of data.transactions || []) await setDoc(doc(db, "transactions", t.id), t, { merge: true });
       for (const s of data.stock || []) await setDoc(doc(db, "stock_items", s.id), s, { merge: true });
       alert("Import JSON selesai.");
-    });
-
-    document.getElementById("exportCsvBtn").addEventListener("click", () => {
-      const headers = ["id","businessId","type","category","amount","txDate","actorName","note","hasProof"];
-      const lines = [headers.join(",")].concat(
-        state.transactions.map(t => headers.map(h => JSON.stringify(h === "hasProof" ? Boolean(t.proofBase64) : (t[h] ?? ""))).join(","))
-      );
-      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `mokas-transaksi-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
     });
 
     if (state.session) enterApp();
