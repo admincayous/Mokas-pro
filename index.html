@@ -99,22 +99,65 @@
     <main class="max-w-7xl w-full mx-auto p-4 space-y-6 flex-1">
       <!-- TAB 1: DASHBOARD -->
       <section id="tab-dashboard" class="tab-panel space-y-5">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- KPI KEUANGAN -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
             <p class="text-xs text-slate-400">Uang Masuk</p>
-            <p id="kpiIncome" class="text-lg sm:text-2xl font-bold text-emerald-400 mt-1">Rp 0</p>
+            <p id="kpiIncome" class="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">Rp 0</p>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
             <p class="text-xs text-slate-400">Pengeluaran (Iklan/Ops/Promo)</p>
-            <p id="kpiExpense" class="text-lg sm:text-2xl font-bold text-rose-400 mt-1">Rp 0</p>
+            <p id="kpiExpense" class="text-xl sm:text-2xl font-bold text-rose-400 mt-1">Rp 0</p>
           </div>
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
             <p class="text-xs text-slate-400">Saldo Bersih</p>
-            <p id="kpiBalance" class="text-lg sm:text-2xl font-bold text-sky-400 mt-1">Rp 0</p>
+            <p id="kpiBalance" class="text-xl sm:text-2xl font-bold text-sky-400 mt-1">Rp 0</p>
           </div>
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-400">Stok Gudang / Piutang Luar</p>
-            <p id="kpiStock" class="text-lg sm:text-xl font-bold text-amber-300 mt-1">0 / 0 unit</p>
+        </div>
+
+        <!-- KPI STOK GUDANG VS PIUTANG DI LUAR (TERPISAH + NOMINAL HARGA) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-4 space-y-1">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-semibold text-emerald-300 uppercase tracking-wide">Stok Barang di Gudang</p>
+              <span id="kpiWarehouseQty" class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300">0 unit</span>
+            </div>
+            <p id="kpiWarehouseValue" class="text-2xl font-bold text-emerald-400">Rp 0</p>
+            <p class="text-[11px] text-slate-400">Total nilai stok gudang berdasarkan harga satuan</p>
+          </div>
+
+          <div class="bg-slate-900 border border-amber-500/30 rounded-2xl p-4 space-y-1">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-semibold text-amber-300 uppercase tracking-wide">Stok Piutang di Luar</p>
+              <span id="kpiReceivableQty" class="text-xs px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300">0 unit</span>
+            </div>
+            <p id="kpiReceivableValue" class="text-2xl font-bold text-amber-400">Rp 0</p>
+            <p class="text-[11px] text-slate-400">Total nilai barang titipan/piutang berdasarkan harga satuan</p>
+          </div>
+        </div>
+
+        <!-- REKAP STOK GUDANG & PIUTANG PER BIDANG USAHA -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold">Rekap Stok Gudang &amp; Piutang per Bidang Usaha</h2>
+              <p class="text-xs text-slate-400">Menampilkan total unit &amp; nominal harga tiap usaha + baris Total Semua Usaha</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-800/70 text-slate-300">
+                <tr>
+                  <th class="p-3">Bidang Usaha</th>
+                  <th class="p-3 text-right">Unit Gudang</th>
+                  <th class="p-3 text-right">Nominal Gudang</th>
+                  <th class="p-3 text-right">Unit Piutang</th>
+                  <th class="p-3 text-right">Nominal Piutang</th>
+                  <th class="p-3 text-right">Total Nilai Stok</th>
+                </tr>
+              </thead>
+              <tbody id="bizStockSummaryBody" class="divide-y divide-slate-800"></tbody>
+            </table>
           </div>
         </div>
 
@@ -178,7 +221,6 @@
             <input id="txProofFile" type="file" accept="image/*" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs" />
           </div>
 
-          <!-- BLOK KHUSUS PENJUALAN PRODUK -> POTONG STOK GUDANG -->
           <div id="saleStockBox" class="sm:col-span-2 lg:col-span-6 bg-emerald-950/30 border border-emerald-700/40 rounded-xl p-3 grid sm:grid-cols-3 gap-3">
             <div class="sm:col-span-2">
               <label class="block text-xs text-emerald-300 mb-1">Produk di Gudang (Otomatis Berkurang)</label>
@@ -280,8 +322,8 @@
               <tr>
                 <th class="p-3">Produk</th>
                 <th class="p-3">Usaha</th>
-                <th class="p-3 text-right">Gudang</th>
-                <th class="p-3 text-right">Piutang Luar</th>
+                <th class="p-3 text-right">Gudang (Unit / Nilai)</th>
+                <th class="p-3 text-right">Piutang (Unit / Nilai)</th>
                 <th class="p-3 text-right">Harga</th>
                 <th class="p-3">Catatan</th>
                 <th class="p-3 text-center">Pindah / Lunasi</th>
@@ -560,18 +602,72 @@
       const ops = rows.filter(t => t.category === "operasional").reduce((s, t) => s + Number(t.amount || 0), 0);
       const promo = rows.filter(t => t.category === "promosi").reduce((s, t) => s + Number(t.amount || 0), 0);
 
-      const wh = state.stock.reduce((s, i) => s + Number(i.warehouseQty || 0), 0);
-      const rec = state.stock.reduce((s, i) => s + Number(i.receivableQty || 0), 0);
+      // Total stok gudang vs piutang di luar (unit & nominal harga)
+      let whQty = 0, whVal = 0, recQty = 0, recVal = 0;
+      const summaryByBiz = {};
+
+      for (const i of state.stock) {
+        const wq = Number(i.warehouseQty || 0);
+        const rq = Number(i.receivableQty || 0);
+        const price = Number(i.unitPrice || 0);
+        const wv = wq * price;
+        const rv = rq * price;
+
+        whQty += wq; whVal += wv;
+        recQty += rq; recVal += rv;
+
+        const bId = i.businessId || "lainnya";
+        if (!summaryByBiz[bId]) summaryByBiz[bId] = { wq: 0, wv: 0, rq: 0, rv: 0 };
+        summaryByBiz[bId].wq += wq;
+        summaryByBiz[bId].wv += wv;
+        summaryByBiz[bId].rq += rq;
+        summaryByBiz[bId].rv += rv;
+      }
 
       document.getElementById("kpiIncome").textContent = fmtRp(income);
       document.getElementById("kpiExpense").textContent = fmtRp(expense);
       document.getElementById("kpiBalance").textContent = fmtRp(income - expense);
-      document.getElementById("kpiStock").textContent = `${wh} / ${rec} unit`;
+
+      document.getElementById("kpiWarehouseQty").textContent = `${whQty.toLocaleString("id-ID")} unit`;
+      document.getElementById("kpiWarehouseValue").textContent = fmtRp(whVal);
+      document.getElementById("kpiReceivableQty").textContent = `${recQty.toLocaleString("id-ID")} unit`;
+      document.getElementById("kpiReceivableValue").textContent = fmtRp(recVal);
+
       document.getElementById("catIklan").textContent = fmtRp(iklan);
       document.getElementById("catOps").textContent = fmtRp(ops);
       document.getElementById("catPromo").textContent = fmtRp(promo);
 
       const bizMap = Object.fromEntries(state.businesses.map(b => [b.id, b.name]));
+      const bizIdsToShow = state.selectedBiz === "all"
+        ? Array.from(new Set([...getAllowedBusinesses().map(b => b.id), ...Object.keys(summaryByBiz)]))
+        : [state.selectedBiz];
+
+      const summaryRows = bizIdsToShow.map(bId => {
+        const s = summaryByBiz[bId] || { wq: 0, wv: 0, rq: 0, rv: 0 };
+        return `
+          <tr>
+            <td class="p-3 font-medium">${bizMap[bId] || bId}</td>
+            <td class="p-3 text-right text-emerald-300">${s.wq.toLocaleString("id-ID")}</td>
+            <td class="p-3 text-right text-emerald-300">${fmtRp(s.wv)}</td>
+            <td class="p-3 text-right text-amber-300">${s.rq.toLocaleString("id-ID")}</td>
+            <td class="p-3 text-right text-amber-300">${fmtRp(s.rv)}</td>
+            <td class="p-3 text-right font-semibold">${fmtRp(s.wv + s.rv)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const totalRow = `
+        <tr class="bg-slate-800/60 font-bold">
+          <td class="p-3">Total Semua Usaha (Tampil)</td>
+          <td class="p-3 text-right text-emerald-300">${whQty.toLocaleString("id-ID")}</td>
+          <td class="p-3 text-right text-emerald-300">${fmtRp(whVal)}</td>
+          <td class="p-3 text-right text-amber-300">${recQty.toLocaleString("id-ID")}</td>
+          <td class="p-3 text-right text-amber-300">${fmtRp(recVal)}</td>
+          <td class="p-3 text-right text-sky-300">${fmtRp(whVal + recVal)}</td>
+        </tr>
+      `;
+      document.getElementById("bizStockSummaryBody").innerHTML = (summaryRows || '<tr><td colspan="6" class="p-4 text-center text-slate-400">Belum ada data stok.</td></tr>') + (summaryRows ? totalRow : "");
+
       document.getElementById("txTableBody").innerHTML = rows.slice().sort((a,b) => (b.txDate||"").localeCompare(a.txDate||"")).map(t => `
         <tr>
           <td class="p-3 whitespace-nowrap">${t.txDate || "-"}</td>
@@ -591,20 +687,25 @@
         </tr>
       `).join("") || '<tr><td colspan="8" class="p-4 text-center text-slate-400">Belum ada transaksi.</td></tr>';
 
-      document.getElementById("stockTableBody").innerHTML = state.stock.map(i => `
-        <tr>
-          <td class="p-3 font-medium">${i.name} <span class="text-xs text-slate-400">${i.sku || ""}</span></td>
-          <td class="p-3">${bizMap[i.businessId] || i.businessId}</td>
-          <td class="p-3 text-right text-emerald-300 font-semibold">${i.warehouseQty || 0}</td>
-          <td class="p-3 text-right text-amber-300 font-semibold">${i.receivableQty || 0}</td>
-          <td class="p-3 text-right">${fmtRp(i.unitPrice)}</td>
-          <td class="p-3 text-slate-400">${i.receivableNote || "-"}</td>
-          <td class="p-3 text-center space-x-1 whitespace-nowrap">
-            <button data-move="${i.id}" class="move-stock-btn px-2 py-1 rounded bg-amber-500/20 text-amber-300 text-xs">+Piutang</button>
-            <button data-settle="${i.id}" class="settle-stock-btn px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs">Lunas + Bukti</button>
-          </td>
-        </tr>
-      `).join("") || '<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada produk stok.</td></tr>';
+      document.getElementById("stockTableBody").innerHTML = state.stock.map(i => {
+        const wq = Number(i.warehouseQty || 0);
+        const rq = Number(i.receivableQty || 0);
+        const p = Number(i.unitPrice || 0);
+        return `
+          <tr>
+            <td class="p-3 font-medium">${i.name} <span class="text-xs text-slate-400">${i.sku || ""}</span></td>
+            <td class="p-3">${bizMap[i.businessId] || i.businessId}</td>
+            <td class="p-3 text-right text-emerald-300 font-semibold">${wq} <span class="block text-[11px] font-normal">${fmtRp(wq * p)}</span></td>
+            <td class="p-3 text-right text-amber-300 font-semibold">${rq} <span class="block text-[11px] font-normal">${fmtRp(rq * p)}</span></td>
+            <td class="p-3 text-right">${fmtRp(p)}</td>
+            <td class="p-3 text-slate-400">${i.receivableNote || "-"}</td>
+            <td class="p-3 text-center space-x-1 whitespace-nowrap">
+              <button data-move="${i.id}" class="move-stock-btn px-2 py-1 rounded bg-amber-500/20 text-amber-300 text-xs">+Piutang</button>
+              <button data-settle="${i.id}" class="settle-stock-btn px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs">Lunas + Bukti</button>
+            </td>
+          </tr>
+        `;
+      }).join("") || '<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada produk stok.</td></tr>';
 
       populateSaleStockDropdown();
 
@@ -760,7 +861,6 @@
     document.getElementById("filterProof").addEventListener("change", renderDashboard);
     document.getElementById("txDate").value = new Date().toISOString().slice(0, 10);
 
-    // Simpan transaksi + potong stok gudang jika penjualan_produk
     document.getElementById("txForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const businessId = document.getElementById("txBusiness").value;
