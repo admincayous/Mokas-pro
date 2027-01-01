@@ -330,8 +330,8 @@
             <input id="stockSellPrice" type="number" min="0" value="0" class="w-full rounded-xl bg-slate-950 border border-amber-700/50 px-3 py-2 text-sm" />
           </div>
           <div class="sm:col-span-2 lg:col-span-5">
-            <label class="block text-xs text-slate-400 mb-1">Catatan Piutang Luar</label>
-            <input id="stockReceivableNote" type="text" placeholder="Contoh: Titip agen / reseller" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            <label class="block text-xs text-slate-400 mb-1">Catatan Awal Piutang Luar (Opsional)</label>
+            <input id="stockReceivableNote" type="text" placeholder="Contoh: Agen Bandung / Reseller Yoga" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
           </div>
           <div class="sm:col-span-2 flex items-end">
             <button type="submit" class="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 text-sm">
@@ -349,7 +349,7 @@
                 <th class="p-3 text-right">Gudang (Modal)</th>
                 <th class="p-3 text-right">Piutang (Jual)</th>
                 <th class="p-3 text-right">Modal / Jual</th>
-                <th class="p-3">Catatan Piutang</th>
+                <th class="p-3">Riwayat Piutang</th>
                 <th class="p-3 text-center">Aksi</th>
               </tr>
             </thead>
@@ -475,7 +475,7 @@
     </form>
   </div>
 
-  <!-- MODAL PENGAMBILAN PRODUK PIUTANG + CATATAN -->
+  <!-- MODAL PENGAMBILAN PRODUK PIUTANG + CATATAN TERPISAH -->
   <div id="takeReceivableModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <form id="takeReceivableForm" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -483,13 +483,19 @@
         <button type="button" id="closeTakeReceivableBtn" class="text-xs px-2.5 py-1 rounded bg-slate-800">Batal</button>
       </div>
       <p id="takeReceivableInfo" class="text-xs text-slate-400"></p>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Qty Diambil ke Piutang Luar</label>
-        <input id="takeReceivableQty" type="number" min="1" value="1" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Qty Diambil</label>
+          <input id="takeReceivableQty" type="number" min="1" value="1" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Tanggal Ambil</label>
+          <input id="takeReceivableDate" type="date" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
       </div>
       <div>
-        <label class="block text-xs text-amber-300 mb-1">Catatan Pengambilan Piutang (Wajib)</label>
-        <input id="takeReceivableNote" type="text" required placeholder="Contoh: Titip agen Bandung / Reseller Yoga (tempo 7 hari)" class="w-full rounded-xl bg-slate-950 border border-amber-700/50 px-3 py-2 text-sm" />
+        <label class="block text-xs text-amber-300 mb-1">Nama Agen / Penerima / Catatan (Wajib)</label>
+        <input id="takeReceivableNote" type="text" required placeholder="Contoh: Agen Bandung / Reseller Yoga (tempo 7 hari)" class="w-full rounded-xl bg-slate-950 border border-amber-700/50 px-3 py-2 text-sm" />
       </div>
       <button type="submit" class="w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-2.5 text-sm">
         Pindahkan ke Piutang Luar
@@ -497,7 +503,18 @@
     </form>
   </div>
 
-  <!-- MODAL PELUNASAN PIUTANG + BUKTI TRANSFER -->
+  <!-- MODAL DETAIL RIWAYAT PIUTANG PER SKU -->
+  <div id="receivableLogModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="receivableLogTitle" class="font-semibold text-sm text-amber-300">Riwayat Pengambilan Piutang</h3>
+        <button type="button" id="closeReceivableLogBtn" class="text-xs px-2.5 py-1 rounded bg-slate-800">Tutup</button>
+      </div>
+      <div id="receivableLogBody" class="space-y-2 max-h-80 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <!-- MODAL PELUNASAN PIUTANG + AUTO-KALKULASI QTY × HARGA JUAL -->
   <div id="settleModal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
     <form id="settleForm" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-3">
       <div class="flex items-center justify-between">
@@ -511,9 +528,13 @@
           <input id="settleQty" type="number" min="1" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Nominal Transfer (Rp)</label>
-          <input id="settleAmount" type="number" min="0" required class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <label class="block text-xs text-emerald-300 mb-1">Nominal Transfer (Rp)</label>
+          <input id="settleAmount" type="number" min="0" required class="w-full rounded-xl bg-slate-950 border border-emerald-700/50 px-3 py-2 text-sm" />
         </div>
+      </div>
+      <div class="flex items-center justify-between text-[11px] text-slate-400">
+        <span id="settleFormulaHint">Rumus: Qty × Harga Jual</span>
+        <button type="button" id="recalcSettleBtn" class="text-emerald-300 underline">Hitung Ulang (Qty × Jual)</button>
       </div>
       <div>
         <label class="block text-xs text-slate-400 mb-1">Catatan Pembayar / Agen</label>
@@ -584,6 +605,7 @@
       addingStockItem: null,
       takingReceivableItem: null,
       settlingItem: null,
+      settleAmountManual: false,
       unsubTx: null,
       unsubStock: null,
       chart: null,
@@ -596,6 +618,34 @@
 
     const getCostPrice = (item) => Number(item.costPrice ?? item.unitPrice ?? 0);
     const getSellPrice = (item) => Number(item.sellPrice ?? item.unitPrice ?? 0);
+
+    function getReceivableLogs(item) {
+      if (Array.isArray(item.receivableLogs) && item.receivableLogs.length) return item.receivableLogs;
+      const rq = Number(item.receivableQty || 0);
+      if (rq > 0 && item.receivableNote) {
+        return [{
+          id: `legacy-${item.id}`,
+          date: "-",
+          qty: rq,
+          remainingQty: rq,
+          note: item.receivableNote,
+          actor: "-",
+        }];
+      }
+      return [];
+    }
+
+    function syncSettleAmount(force = false) {
+      const item = state.settlingItem;
+      if (!item) return;
+      const qty = Math.max(0, Number(document.getElementById("settleQty").value || 0));
+      const sell = getSellPrice(item);
+      const total = qty * sell;
+      document.getElementById("settleFormulaHint").textContent = `${qty} × ${fmtRp(sell)} = ${fmtRp(total)}`;
+      if (force || !state.settleAmountManual) {
+        document.getElementById("settleAmount").value = total;
+      }
+    }
 
     async function hashPin(salt, pin) {
       const raw = new TextEncoder().encode(`${salt}${String(pin).trim()}`);
@@ -915,6 +965,20 @@
         const rq = Number(i.receivableQty || 0);
         const cost = getCostPrice(i);
         const sell = getSellPrice(i);
+        const logs = getReceivableLogs(i).filter(l => Number(l.remainingQty ?? l.qty ?? 0) > 0);
+        const logsHtml = logs.length
+          ? `<div class="space-y-1 max-w-xs">
+              ${logs.slice(0, 2).map(l => `
+                <div class="px-2 py-1 rounded bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 truncate">
+                  <span class="font-semibold">${l.remainingQty ?? l.qty}x</span> ${l.note || "-"} <span class="text-amber-400/80">(${l.date || "-"})</span>
+                </div>
+              `).join("")}
+              <button type="button" data-view-rec="${i.id}" class="view-rec-btn text-[11px] text-sky-300 underline">
+                Lihat semua (${logs.length} catatan)
+              </button>
+            </div>`
+          : `<span class="text-slate-500 text-xs">-</span>`;
+
         return `
           <tr>
             <td class="p-3 font-medium">${i.name} <span class="text-xs text-slate-400">${i.sku || ""}</span></td>
@@ -925,7 +989,7 @@
               <span class="text-emerald-300 block">M: ${fmtRp(cost)}</span>
               <span class="text-amber-300 block">J: ${fmtRp(sell)}</span>
             </td>
-            <td class="p-3 text-slate-400 max-w-xs">${i.receivableNote || "-"}</td>
+            <td class="p-3">${logsHtml}</td>
             <td class="p-3 text-center space-x-1 whitespace-nowrap">
               <button data-add-stock="${i.id}" class="add-stock-btn px-2 py-1 rounded bg-sky-500/20 text-sky-300 text-xs">+Stok</button>
               <button data-take-rec="${i.id}" class="take-rec-btn px-2 py-1 rounded bg-amber-500/20 text-amber-300 text-xs">Ambil Piutang</button>
@@ -1194,6 +1258,7 @@
       if (!businessId) return alert("Buat bidang usaha dulu.");
       const costPrice = Number(document.getElementById("stockCostPrice").value || 0);
       const sellPrice = Number(document.getElementById("stockSellPrice").value || 0);
+      const note = document.getElementById("stockReceivableNote").value.trim();
       const id = `stk-${Date.now()}`;
       await setDoc(doc(db, "stock_items", id), {
         id, businessId,
@@ -1201,10 +1266,11 @@
         name: document.getElementById("stockName").value.trim(),
         warehouseQty: Number(document.getElementById("stockWarehouse").value || 0),
         receivableQty: 0,
+        receivableLogs: [],
         costPrice,
         sellPrice,
         unitPrice: sellPrice,
-        receivableNote: document.getElementById("stockReceivableNote").value.trim(),
+        receivableNote: note,
         updatedAt: serverTimestamp(),
       });
       e.target.reset();
@@ -1215,6 +1281,7 @@
       if (!btn) return;
       const addId = btn.dataset.addStock;
       const takeId = btn.dataset.takeRec;
+      const viewRecId = btn.dataset.viewRec;
       const settleId = btn.dataset.settle;
       const delStockId = btn.dataset.delStock;
 
@@ -1241,22 +1308,51 @@
         document.getElementById("takeReceivableInfo").textContent = `Tersedia di gudang: ${item.warehouseQty} unit | Piutang luar: ${item.receivableQty || 0} unit`;
         document.getElementById("takeReceivableQty").max = item.warehouseQty;
         document.getElementById("takeReceivableQty").value = 1;
-        document.getElementById("takeReceivableNote").value = item.receivableNote || "";
+        document.getElementById("takeReceivableDate").value = new Date().toISOString().slice(0, 10);
+        document.getElementById("takeReceivableNote").value = "";
         document.getElementById("takeReceivableModal").classList.remove("hidden");
+      }
+
+      if (viewRecId) {
+        const item = state.stock.find(i => i.id === viewRecId);
+        if (!item) return;
+        const logs = getReceivableLogs(item);
+        document.getElementById("receivableLogTitle").textContent = `Riwayat Piutang — ${item.name}`;
+        document.getElementById("receivableLogBody").innerHTML = logs.length
+          ? logs.map(l => {
+              const rem = Number(l.remainingQty ?? l.qty ?? 0);
+              return `
+                <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="font-semibold text-amber-300">${l.note || "-"}</p>
+                    <p class="text-[11px] text-slate-400">Tanggal: ${l.date || "-"} • Input: ${l.actor || "-"}</p>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <span class="px-2 py-0.5 rounded-full text-[11px] ${rem > 0 ? "bg-amber-500/20 text-amber-300" : "bg-emerald-500/20 text-emerald-300"}">
+                      ${rem > 0 ? `Sisa ${rem} / ${l.qty}` : `Lunas (${l.qty})`}
+                    </span>
+                  </div>
+                </div>
+              `;
+            }).join("")
+          : '<p class="text-slate-400">Belum ada catatan pengambilan piutang.</p>';
+        document.getElementById("receivableLogModal").classList.remove("hidden");
       }
 
       if (settleId) {
         const item = state.stock.find(i => i.id === settleId);
         if (!item || (item.receivableQty || 0) <= 0) return alert("Tidak ada stok piutang luar.");
         const sell = getSellPrice(item);
+        const defaultQty = Math.min(Number(item.receivableQty), 1);
         state.settlingItem = item;
+        state.settleAmountManual = false;
         document.getElementById("settleTitle").textContent = `Pelunasan Piutang — ${item.name}`;
         document.getElementById("settleInfo").textContent = `Sisa piutang luar: ${item.receivableQty} unit | Harga jual satuan: ${fmtRp(sell)}`;
         document.getElementById("settleQty").max = item.receivableQty;
-        document.getElementById("settleQty").value = 1;
-        document.getElementById("settleAmount").value = sell;
-        document.getElementById("settleNote").value = item.receivableNote || "";
+        document.getElementById("settleQty").value = defaultQty;
+        document.getElementById("settleNote").value = "";
         document.getElementById("settleProofFile").value = "";
+        syncSettleAmount(true);
         document.getElementById("settleModal").classList.remove("hidden");
       }
 
@@ -1266,6 +1362,10 @@
         if (!confirm(`Hapus item stok "${stockName}"?`)) return;
         await deleteDoc(doc(db, "stock_items", delStockId));
       }
+    });
+
+    document.getElementById("closeReceivableLogBtn").addEventListener("click", () => {
+      document.getElementById("receivableLogModal").classList.add("hidden");
     });
 
     document.getElementById("closeAddStockBtn").addEventListener("click", () => {
@@ -1323,25 +1423,43 @@
       const item = state.takingReceivableItem;
       if (!item) return;
       const qty = Number(document.getElementById("takeReceivableQty").value || 0);
+      const date = document.getElementById("takeReceivableDate").value || new Date().toISOString().slice(0, 10);
       const note = document.getElementById("takeReceivableNote").value.trim();
       if (qty <= 0 || qty > Number(item.warehouseQty || 0)) return alert("Qty melebihi stok gudang.");
       if (!note) return alert("Catatan pengambilan piutang wajib diisi.");
 
-      const stamp = new Date().toISOString().slice(0, 10);
-      const nextNote = `[${stamp}] ${note} (${qty} unit)`;
-      const combinedNote = item.receivableNote ? `${item.receivableNote} | ${nextNote}` : nextNote;
+      const existingLogs = getReceivableLogs(item).map(l => ({
+        ...l,
+        remainingQty: Number(l.remainingQty ?? l.qty ?? 0),
+      }));
+      const newEntry = {
+        id: `rec-${Date.now()}`,
+        date,
+        qty,
+        remainingQty: qty,
+        note,
+        actor: state.session?.name || "Tim",
+      };
+      const nextLogs = [newEntry, ...existingLogs];
 
       await updateDoc(doc(db, "stock_items", item.id), {
         warehouseQty: Number(item.warehouseQty || 0) - qty,
         receivableQty: Number(item.receivableQty || 0) + qty,
-        receivableNote: combinedNote,
+        receivableLogs: nextLogs,
+        receivableNote: `${note} (${qty}x, ${date})`,
         updatedAt: serverTimestamp(),
       });
 
       state.takingReceivableItem = null;
       document.getElementById("takeReceivableModal").classList.add("hidden");
-      alert("Produk berhasil dipindahkan ke piutang luar beserta catatan.");
+      alert("Produk berhasil dipindahkan ke piutang luar dengan riwayat terpisah.");
     });
+
+    document.getElementById("settleQty").addEventListener("input", () => syncSettleAmount(false));
+    document.getElementById("settleAmount").addEventListener("input", () => {
+      state.settleAmountManual = true;
+    });
+    document.getElementById("recalcSettleBtn").addEventListener("click", () => syncSettleAmount(true));
 
     document.getElementById("resetDataBtn").addEventListener("click", async () => {
       if (!canManageTeamOrStock()) return alert("Hanya Owner atau Admin yang dapat mereset data.");
@@ -1362,6 +1480,7 @@
 
     document.getElementById("closeSettleBtn").addEventListener("click", () => {
       state.settlingItem = null;
+      state.settleAmountManual = false;
       document.getElementById("settleModal").classList.add("hidden");
     });
 
@@ -1370,14 +1489,31 @@
       const item = state.settlingItem;
       if (!item) return;
       const qty = Number(document.getElementById("settleQty").value || 0);
-      const amount = Number(document.getElementById("settleAmount").value || 0);
+      const sell = getSellPrice(item);
+      const amountInput = document.getElementById("settleAmount").value;
+      const amount = amountInput === "" ? qty * sell : Number(amountInput);
       const file = document.getElementById("settleProofFile").files[0];
       if (qty <= 0 || qty > Number(item.receivableQty || 0)) return alert("Qty lunas tidak valid.");
       if (!file) return alert("Lampiran foto bukti transfer pembayaran piutang wajib diisi.");
 
+      // Kurangi riwayat log piutang secara FIFO
+      let toClear = qty;
+      const logs = getReceivableLogs(item)
+        .slice()
+        .reverse()
+        .map(l => ({ ...l, remainingQty: Number(l.remainingQty ?? l.qty ?? 0) }));
+      for (const log of logs) {
+        if (toClear <= 0) break;
+        const take = Math.min(log.remainingQty, toClear);
+        log.remainingQty -= take;
+        toClear -= take;
+      }
+      const nextLogs = logs.reverse();
+
       const proofBase64 = await compressProofToBase64(file);
       await updateDoc(doc(db, "stock_items", item.id), {
         receivableQty: Number(item.receivableQty) - qty,
+        receivableLogs: nextLogs,
         updatedAt: serverTimestamp(),
       });
 
@@ -1390,15 +1526,16 @@
         category: "uang_masuk",
         amount,
         txDate: new Date().toISOString().slice(0, 10),
-        note: `Pelunasan piutang ${item.name} (${qty} unit)${note ? " - " + note : ""}`,
+        note: `Pelunasan piutang ${item.name} (${qty} × ${fmtRp(sell)})${note ? " - " + note : ""}`,
         actorName: state.session?.name || "Tim",
         proofBase64,
         createdAt: serverTimestamp(),
       });
 
       state.settlingItem = null;
+      state.settleAmountManual = false;
       document.getElementById("settleModal").classList.add("hidden");
-      alert("Pelunasan piutang + bukti transfer tersimpan ke Uang Masuk.");
+      alert(`Pelunasan ${qty} unit (${fmtRp(amount)}) tersimpan ke Uang Masuk.`);
     });
 
     document.getElementById("bizForm").addEventListener("submit", async (e) => {
