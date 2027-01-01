@@ -620,6 +620,7 @@
     const isOwner = () => state.session?.role === "owner";
     const canManageTeamOrStock = () => ["owner", "admin"].includes(state.session?.role);
 
+    const getWarehouseQty = (item) => Number(item.warehouseQty ?? item.stock ?? item.qty ?? 0);
     const getCostPrice = (item) => Number(item.costPrice ?? item.unitPrice ?? 0);
     const getSellPrice = (item) => Number(item.sellPrice ?? item.unitPrice ?? 0);
 
@@ -838,12 +839,27 @@
       const bizId = document.getElementById("txBusiness").value;
       const sel = document.getElementById("txStockItem");
       const bizMap = Object.fromEntries(state.businesses.map(b => [b.id, b.name]));
-      const items = state.stock.filter(i => !bizId || i.businessId === bizId || !i.businessId);
+      const prevVal = sel.value;
+
+      // Urutkan SKU usaha terpilih di atas, lalu tetap tampilkan semua SKU lain agar tidak ada yang hilang
+      const items = state.stock.slice().sort((a, b) => {
+        const aMatch = a.businessId === bizId ? 0 : 1;
+        const bMatch = b.businessId === bizId ? 0 : 1;
+        if (aMatch !== bMatch) return aMatch - bMatch;
+        return String(a.name || "").localeCompare(String(b.name || ""), "id");
+      });
+
       sel.innerHTML = '<option value="">-- Pilih Produk Gudang --</option>' +
         items.map(i => {
-          const bizLabel = i.businessId && i.businessId !== bizId ? ` [${bizMap[i.businessId] || i.businessId}]` : "";
-          return `<option value="${i.id}">${i.name}${bizLabel} (Gudang: ${i.warehouseQty || 0} | Jual: ${fmtRp(getSellPrice(i))})</option>`;
+          const wq = getWarehouseQty(i);
+          const skuTag = i.sku ? `${i.sku} • ` : "";
+          const bizTag = i.businessId && i.businessId !== bizId ? ` [${bizMap[i.businessId] || i.businessId}]` : "";
+          return `<option value="${i.id}">${skuTag}${i.name}${bizTag} (Gudang: ${wq} | Jual: ${fmtRp(getSellPrice(i))})</option>`;
         }).join("");
+
+      if (prevVal && items.some(i => i.id === prevVal)) {
+        sel.value = prevVal;
+      }
     }
 
     function renderLoginSelect() {
@@ -944,7 +960,7 @@
       const summaryByBiz = {};
 
       for (const i of state.stock) {
-        const wq = Number(i.warehouseQty || 0);
+        const wq = getWarehouseQty(i);
         const rq = Number(i.receivableQty || 0);
         const cost = getCostPrice(i);
         const sell = getSellPrice(i);
@@ -1027,7 +1043,7 @@
 
       const allowDelStock = canManageTeamOrStock();
       document.getElementById("stockTableBody").innerHTML = state.stock.map(i => {
-        const wq = Number(i.warehouseQty || 0);
+        const wq = getWarehouseQty(i);
         const rq = Number(i.receivableQty || 0);
         const cost = getCostPrice(i);
         const sell = getSellPrice(i);
@@ -1208,6 +1224,7 @@
         btn.className = "tab-btn px-3.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold";
         document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
         document.getElementById(`tab-${btn.dataset.tab}`).classList.remove("hidden");
+        if (btn.dataset.tab === "transactions") populateSaleStockDropdown();
       });
     });
 
@@ -1253,12 +1270,13 @@
         const stockId = document.getElementById("txStockItem").value;
         const qty = Number(document.getElementById("txStockQty").value || 0);
         const item = state.stock.find(i => i.id === stockId);
+        const wq = item ? getWarehouseQty(item) : 0;
         if (!item) return alert("Pilih produk di gudang untuk penjualan produk.");
-        if (qty <= 0 || qty > Number(item.warehouseQty || 0)) return alert("Qty terjual melebihi stok gudang.");
+        if (qty <= 0 || qty > wq) return alert("Qty terjual melebihi stok gudang.");
         if (!amount) amount = qty * getSellPrice(item);
         note = note ? `${note} (${item.name} x${qty})` : `Penjualan ${item.name} x${qty}`;
         await updateDoc(doc(db, "stock_items", stockId), {
-          warehouseQty: Number(item.warehouseQty) - qty,
+          warehouseQty: wq - qty,
           updatedAt: serverTimestamp(),
         });
       }
@@ -1357,7 +1375,7 @@
         if (!item) return;
         state.addingStockItem = item;
         document.getElementById("addStockTitle").textContent = `Tambah Stok — ${item.name}`;
-        document.getElementById("addStockInfo").textContent = `SKU: ${item.sku || "-"} | Gudang saat ini: ${item.warehouseQty || 0} unit`;
+        document.getElementById("addStockInfo").textContent = `SKU: ${item.sku || "-"} | Gudang saat ini: ${getWarehouseQty(item)} unit`;
         document.getElementById("addStockQty").value = 1;
         document.getElementById("addStockCost").value = getCostPrice(item);
         document.getElementById("addStockSell").value = getSellPrice(item);
@@ -1369,11 +1387,12 @@
       if (takeId) {
         const item = state.stock.find(i => i.id === takeId);
         if (!item) return;
-        if (Number(item.warehouseQty || 0) <= 0) return alert("Stok gudang kosong untuk diambil ke piutang.");
+        const wq = getWarehouseQty(item);
+        if (wq <= 0) return alert("Stok gudang kosong untuk diambil ke piutang.");
         state.takingReceivableItem = item;
         document.getElementById("takeReceivableTitle").textContent = `Ambil Piutang — ${item.name}`;
-        document.getElementById("takeReceivableInfo").textContent = `Tersedia di gudang: ${item.warehouseQty} unit | Piutang luar: ${item.receivableQty || 0} unit`;
-        document.getElementById("takeReceivableQty").max = item.warehouseQty;
+        document.getElementById("takeReceivableInfo").textContent = `Tersedia di gudang: ${wq} unit | Piutang luar: ${item.receivableQty || 0} unit`;
+        document.getElementById("takeReceivableQty").max = wq;
         document.getElementById("takeReceivableQty").value = 1;
         document.getElementById("takeReceivableDate").value = new Date().toISOString().slice(0, 10);
         document.getElementById("takeReceivableNote").value = "";
@@ -1485,7 +1504,7 @@
       if (qty <= 0) return alert("Qty masuk harus lebih dari 0.");
 
       await updateDoc(doc(db, "stock_items", item.id), {
-        warehouseQty: Number(item.warehouseQty || 0) + qty,
+        warehouseQty: getWarehouseQty(item) + qty,
         costPrice,
         sellPrice,
         unitPrice: sellPrice,
@@ -1525,7 +1544,8 @@
       const qty = Number(document.getElementById("takeReceivableQty").value || 0);
       const date = document.getElementById("takeReceivableDate").value || new Date().toISOString().slice(0, 10);
       const note = document.getElementById("takeReceivableNote").value.trim();
-      if (qty <= 0 || qty > Number(item.warehouseQty || 0)) return alert("Qty melebihi stok gudang.");
+      const wq = getWarehouseQty(item);
+      if (qty <= 0 || qty > wq) return alert("Qty melebihi stok gudang.");
       if (!note) return alert("Catatan pengambilan piutang wajib diisi.");
 
       const existingLogs = getReceivableLogs(item);
@@ -1541,7 +1561,7 @@
       const nextLogs = [newEntry, ...existingLogs];
 
       await updateDoc(doc(db, "stock_items", item.id), {
-        warehouseQty: Number(item.warehouseQty || 0) - qty,
+        warehouseQty: wq - qty,
         receivableQty: Number(item.receivableQty || 0) + qty,
         receivableLogs: nextLogs,
         updatedAt: serverTimestamp(),
