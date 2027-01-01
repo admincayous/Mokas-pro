@@ -837,9 +837,13 @@
     function populateSaleStockDropdown() {
       const bizId = document.getElementById("txBusiness").value;
       const sel = document.getElementById("txStockItem");
-      const items = state.stock.filter(i => !bizId || i.businessId === bizId);
+      const bizMap = Object.fromEntries(state.businesses.map(b => [b.id, b.name]));
+      const items = state.stock.filter(i => !bizId || i.businessId === bizId || !i.businessId);
       sel.innerHTML = '<option value="">-- Pilih Produk Gudang --</option>' +
-        items.map(i => `<option value="${i.id}">${i.name} (Gudang: ${i.warehouseQty || 0} | Jual: ${fmtRp(getSellPrice(i))})</option>`).join("");
+        items.map(i => {
+          const bizLabel = i.businessId && i.businessId !== bizId ? ` [${bizMap[i.businessId] || i.businessId}]` : "";
+          return `<option value="${i.id}">${i.name}${bizLabel} (Gudang: ${i.warehouseQty || 0} | Jual: ${fmtRp(getSellPrice(i))})</option>`;
+        }).join("");
     }
 
     function renderLoginSelect() {
